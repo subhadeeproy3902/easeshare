@@ -3,11 +3,12 @@ import { AnimatePresence, motion, type Variants } from "motion/react";
 import {
   ArrowDownToLine,
   ArrowRight,
+  ArrowLeftRight,
   ArrowUpFromLine,
   Clock3,
   KeyRound,
   ShieldCheck,
-  Trash2,
+  Infinity as InfinityIcon,
 } from "lucide-react";
 import QRCode from "qrcode";
 import { SendPanel } from "./SendPanel";
@@ -27,15 +28,15 @@ const initialCode =
 const STEPS = [
   {
     title: "Drop your files",
-    copy: "Photos, documents, anything up to 100 MB. They upload while you finish setting up.",
+    copy: "Photos, videos, documents, any size. Nothing is uploaded: they stay on your device.",
   },
   {
     title: "Lock it with a PIN",
-    copy: "Pick how long it lives, from ten minutes to a week, and set four digits.",
+    copy: "Pick how long you'll share, from ten minutes to a day, and set four digits.",
   },
   {
     title: "Share the link",
-    copy: "Send the link, tell them the PIN. When time is up, every file is deleted.",
+    copy: "Send the link, tell them the PIN. Keep the page open while the files go straight to them.",
   },
 ];
 
@@ -376,15 +377,15 @@ export default function App() {
             >
               <div className="eyebrow">
                 <span>
-                  <b>New</b>Temporary, PIN-protected file sharing
+                  <b>New</b>Peer-to-peer, PIN-protected file sharing
                 </span>
               </div>
               <h1>
-                Share files that <em>expire</em> on their own.
+                Share files that <em>never</em> touch a server.
               </h1>
               <p className="lede">
-                Drop a file, set a timer and a PIN, send the link. When time
-                runs out, EaseShare deletes everything. No account needed.
+                Drop your files, set a PIN, send the link. They travel straight
+                from your browser to theirs, encrypted. No uploads, no account.
               </p>
               <div className="trust">
                 <span>
@@ -392,15 +393,16 @@ export default function App() {
                   PIN-protected
                 </span>
                 <span>
-                  <Clock3 size={15} />
-                  10 min to 7 days
+                  <ArrowLeftRight size={15} />
+                  Browser to browser
                 </span>
                 <span>
-                  <Trash2 size={15} />
-                  Auto-deleted
+                  <InfinityIcon size={15} />
+                  No size limit
                 </span>
                 <span>
-                  <ShieldCheck size={15} />5 wrong PINs and it's gone
+                  <ShieldCheck size={15} />
+                  Encrypted end to end
                 </span>
               </div>
             </motion.div>
@@ -451,20 +453,27 @@ export default function App() {
                   ))}
                 </div>
                 <div className="tool-body">
-                  <AnimatePresence mode="wait" initial={false}>
-                    <motion.div
-                      key={mode}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.15, ease: "easeOut" }}
-                    >
-                      {mode === "send" ? (
-                        <SendPanel onStep={onStep} />
-                      ) : (
+                  {/* The send panel stays mounted while hidden: a live share keeps running when you peek at Receive. */}
+                  <motion.div
+                    hidden={mode !== "send"}
+                    initial={false}
+                    animate={{ opacity: mode === "send" ? 1 : 0 }}
+                    transition={{ duration: 0.15, ease: "easeOut" }}
+                  >
+                    <SendPanel onStep={onStep} />
+                  </motion.div>
+                  <AnimatePresence initial={false}>
+                    {mode === "receive" && (
+                      <motion.div
+                        key="receive"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0, transition: { duration: 0 } }}
+                        transition={{ duration: 0.15, ease: "easeOut" }}
+                      >
                         <ReceivePanel initialCode={initialCode} />
-                      )}
-                    </motion.div>
+                      </motion.div>
+                    )}
                   </AnimatePresence>
                 </div>
               </section>
@@ -539,8 +548,8 @@ export default function App() {
             EaseShare
           </a>
           <span>
-            Files are deleted at expiry or after 5 wrong PINs. No accounts, no
-            tracking.
+            Files go straight from your browser to theirs and are never
+            stored. No accounts, no tracking.
           </span>
           <a href={REPO} target="_blank" rel="noreferrer">
             Open source · MIT

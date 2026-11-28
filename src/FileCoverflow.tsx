@@ -6,40 +6,33 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, type Transition } from "motion/react";
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, LoaderCircle, Maximize2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
 import { formatFileSize } from "./components/arc/file-dropzone/file-dropzone";
-import { FileCard, Icon, ext, isPreviewable } from "./FileCard";
-import { cachedPreview, loadPreview, type RemoteFile } from "./api";
+import { FileCard, Icon, ext } from "./FileCard";
+import type { Guest, PeerFile } from "./p2p";
 import "./coverflow.css";
 
 const wrap = (value: number, length: number) => ((value % length) + length) % length;
 const MORPH: Transition = { type: "spring", bounce: 0.14, duration: 0.55 };
 
-/** Picture for a card. Images load only when the card is near the centre, through the shared cache. */
-function Thumb({ file, code, token, near }: { file: RemoteFile; code: string; token: string; near: boolean }) {
-  const image = isPreviewable(file);
-  const [url, setUrl] = useState(() => (image && cachedPreview(code, file)) || "");
-  useEffect(() => {
-    if (!image || url || !near) return;
-    let live = true;
-    loadPreview(code, file, token).then(u => { if (live) setUrl(u); }, () => {});
-    return () => { live = false; };
-  }, [image, url, near, code, file, token]);
+/** Picture for a card: the full image if it was already opened, else the sender's thumbnail. */
+function Thumb({ file, guest }: { file: PeerFile; guest: Guest }) {
+  const url = guest.cachedPreview(file) || file.thumb;
   if (url) return <img src={url} alt="" draggable={false} />;
   return (
     <span className="cf-type">
-      {image ? <LoaderCircle size={22} className="spin" /> : <Icon type={file.type} name={file.name} size={30} />}
+      <Icon type={file.type} name={file.name} size={30} />
       <b>{ext(file.name)}</b>
     </span>
   );
 }
 
-export function FileCoverflow({ files, code, token }: { files: RemoteFile[]; code: string; token: string }) {
+export function FileCoverflow({ files, guest }: { files: PeerFile[]; guest: Guest }) {
   const [index, setIndex] = useState(0);
   const [drag, setDrag] = useState(0);
   const [dragging, setDragging] = useState(false);
   const [width, setWidth] = useState(560);
-  const [open, setOpen] = useState<RemoteFile | null>(null);
+  const [open, setOpen] = useState<PeerFile | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
   const gesture = useRef<{ x: number; y: number; time: number; horizontal: boolean } | null>(null);
@@ -153,7 +146,7 @@ export function FileCoverflow({ files, code, token }: { files: RemoteFile[]; cod
               {!(selected && open?.id === f.id) && (
                 <motion.span className="cf-surface" layoutId={morph} transition={MORPH} style={{ borderRadius: 22 }}>
                   <motion.span className="cf-media" layoutId={morph && `${morph}-media`} transition={MORPH} style={{ borderRadius: 16 }}>
-                    <Thumb file={f} code={code} token={token} near={Math.abs(d) <= 2} />
+                    <Thumb file={f} guest={guest} />
                     <span className="cf-shade" aria-hidden="true" />
                     {selected && <span className="cf-open" aria-hidden="true"><Maximize2 size={12} />Open</span>}
                   </motion.span>
@@ -191,7 +184,7 @@ export function FileCoverflow({ files, code, token }: { files: RemoteFile[]; cod
                   initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1, transition: { delay: 0.2 } }} exit={{ opacity: 0, transition: { duration: 0.08 } }}>
                   <X size={16} />
                 </motion.button>
-                <FileCard file={open} code={code} token={token} morphId={`cf-${open.id}`} />
+                <FileCard file={files.find(f => f.id === open.id) ?? open} guest={guest} morphId={`cf-${open.id}`} />
               </motion.div>
             </div>
           )}

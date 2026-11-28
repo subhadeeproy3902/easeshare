@@ -1,11 +1,11 @@
+// The signaling mailbox on /api/*. It carries only encrypted WebRTC handshake messages, never files.
 import { getStore } from "@netlify/blobs";
-import { createApi } from "../../lib/core.mjs";
+import { createSignal } from "../../lib/signal.mjs";
 
-let api;
-
+let signal;
 export default async (req, context) => {
-  api ??= createApi(getStore({ name: "easeshare", consistency: "strong" }));
-  return api.handle(req, { ip: context.ip });
+  signal ??= createSignal(getStore({ name: "easeshare-signal", consistency: "strong" }));
+  return signal.handle(req, { ip: context.ip });
 };
 
 export const config = { path: "/api/*" };

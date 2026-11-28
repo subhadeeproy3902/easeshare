@@ -1,21 +1,21 @@
-// EaseShare local server: serves the built app and runs the same API core that Netlify runs,
-// with files stored on disk instead of Netlify Blobs.
+// EaseShare local server: serves the built app and runs the same signaling mailbox that Netlify runs,
+// with handshake messages kept on disk instead of Netlify Blobs. Files never pass through it.
 import http from "node:http";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { createApi } from "./lib/core.mjs";
+import { createSignal } from "./lib/signal.mjs";
 import { fsStore } from "./lib/fs-store.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const DATA = process.env.EASESHARE_DATA || path.join(ROOT, "data");
+const DATA = process.env.EASESHARE_DATA || path.join(ROOT, "data", "signal");
 const DIST = path.join(ROOT, "dist");
 const PORT = Number(process.env.PORT || 8740);
 const HOST = process.env.HOST || "127.0.0.1";
 
 await fsp.mkdir(DATA, { recursive: true });
-const api = createApi(fsStore(DATA));
+const api = createSignal(fsStore(DATA));
 setInterval(() => api.sweep().catch(console.error), 60_000).unref();
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".woff2": "font/woff2", ".json": "application/json" };

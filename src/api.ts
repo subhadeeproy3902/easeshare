@@ -1,127 +1,83 @@
-export type Draft = { code: string; key: string };
-export type Limits = { maxFile: number; maxTotal: number; maxFiles: number; chunkSize: number };
-export type RemoteFile = { id: string; name: string; size: number; type: string; chunks: number };
-export type Unlocked = { files: RemoteFile[]; expiresAt: number; token: string; chunkSize: number };
+// The signaling mailbox client. Only the WebRTC handshake goes through EaseShare's own server
+// (a Netlify Function), and every message is encrypted here first with a key made from the share
+// code, so the server stores ciphertext that is deleted as soon as the other side reads it.
 
-export const DEFAULT_LIMITS: Limits = { maxFile: 100 * 1024 * 1024, maxTotal: 250 * 1024 * 1024, maxFiles: 10, chunkSize: 3 * 1024 * 1024 };
+export type Room = { code: string; key: string; expiresAt: number };
 
 async function json<T>(res: Response): Promise<T> {
-  const body = await res.json().catch(() => ({}));
+  const body = res.status === 204 ? {} : await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(body.error || `Request failed (${res.status})`), { status: res.status });
   return body as T;
 }
-
-const owner = (d: Draft, extra: Record<string, string> = {}) => ({ "x-upload-key": d.key, ...extra });
 const postJson = (url: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 
-export const getLimits = () => fetch("/api/config").then(r => json<Limits>(r)).catch(() => DEFAULT_LIMITS);
-export const createDraft = () => fetch("/api/drops", { method: "POST" }).then(r => json<Draft>(r));
+export const openRoom = (minutes: number) => postJson("/api/rooms", { minutes }).then(r => json<Room>(r));
+export const peekRoom = (code: string) => fetch(`/api/rooms/${code}`, { cache: "no-store" }).then(r => json<{ online: boolean; expiresAt: number }>(r));
+export const closeRoom = (room: Room) => fetch(`/api/rooms/${room.code}`, { method: "DELETE", headers: { "x-room-key": room.key } }).catch(() => {});
+/** For a closing tab: a beacon still goes out when fetch would be cancelled. */
+export const closeRoomBeacon = (room: Room) =>
+  navigator.sendBeacon?.(`/api/rooms/${room.code}/close`, new Blob([JSON.stringify({ key: room.key })], { type: "application/json" }));
 
-function putChunk(url: string, key: string, data: Blob, onProgress: (loaded: number) => void, signal: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    if (signal.aborted) return reject(new Error("Cancelled"));
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", url);
-    xhr.setRequestHeader("x-upload-key", key);
-    xhr.setRequestHeader("content-type", "application/octet-stream");
-    xhr.upload.onprogress = e => onProgress(e.loaded);
-    xhr.onload = () => {
-      if (xhr.status < 300) return resolve();
-      let message = "Upload failed";
-      try { message = JSON.parse(xhr.responseText).error || message; } catch { /* not json */ }
-      reject(new Error(message));
+export const postMessage = (code: string, to: string, data: string) => postJson(`/api/rooms/${code}/inbox/${to}`, { data }).then(r => json(r));
+export const readMessages = (code: string, me: string, key?: string) =>
+  fetch(`/api/rooms/${code}/inbox/${me}`, { cache: "no-store", headers: key ? { "x-room-key": key } : {} }).then(r => json<{ messages: string[] }>(r)).then(r => r.messages);
+
+// ---- encryption of handshake messages --------------------------------------------------------
+
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64 = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+
+/** Web Crypto exists only on https and localhost. A plain-http LAN address (pnpm start:lan) falls back to
+ *  unencrypted handshakes, which are accepted only when the page itself is on plain http. */
+const canEncrypt = () => typeof crypto !== "undefined" && !!crypto.subtle;
+
+export type Cipher = { seal(obj: unknown): Promise<string>; open<T>(text: string): Promise<T | null> };
+
+export async function cipherFor(code: string): Promise<Cipher> {
+  if (!canEncrypt()) {
+    return {
+      seal: async obj => `p.${JSON.stringify(obj)}`,
+      open: async <T,>(text: string) => {
+        if (isSecureContext || !text.startsWith("p.")) return null;
+        try { return JSON.parse(text.slice(2)) as T; } catch { return null; }
+      },
     };
-    xhr.onerror = () => reject(new Error("Network error"));
-    xhr.onabort = () => reject(new Error("Cancelled"));
-    const abort = () => xhr.abort();
-    signal.addEventListener("abort", abort, { once: true });
-    xhr.onloadend = () => signal.removeEventListener("abort", abort);
-    xhr.send(data);
-  });
-}
-
-/** Uploads a file in chunks; resolves with its id once the server has every part. */
-export async function uploadFile(d: Draft, file: File, onProgress: (percent: number) => void, signal: AbortSignal) {
-  const base = `/api/drops/${d.code}/files`;
-  const { id, chunks, chunkSize } = await postJson(base, { name: file.name, type: file.type || "application/octet-stream", size: file.size }, owner(d))
-    .then(r => json<{ id: string; chunks: number; chunkSize: number }>(r));
-  let sent = 0;
-  for (let n = 0; n < chunks; n++) {
-    const part = file.slice(n * chunkSize, Math.min(file.size, (n + 1) * chunkSize));
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await putChunk(`${base}/${id}/chunks/${n}`, d.key, part, loaded => onProgress(((sent + loaded) / Math.max(1, file.size)) * 99), signal);
-        break;
-      } catch (err) {
-        if (signal.aborted || attempt >= 2 || (err as Error).message !== "Network error") throw err;
-      }
-    }
-    sent += part.size;
   }
-  await fetch(`${base}/${id}/complete`, { method: "POST", headers: owner(d) }).then(r => json(r));
-  return id;
+  const base = await crypto.subtle.importKey("raw", enc.encode(code), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: enc.encode("easeshare/signal/v1"), iterations: 150_000, hash: "SHA-256" },
+    base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"],
+  );
+  return {
+    async seal(obj) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(JSON.stringify(obj))));
+      return `e.${b64(iv)}.${b64(ct)}`;
+    },
+    async open<T>(text: string) {
+      const [kind, iv, ct] = text.split(".");
+      if (kind !== "e" || !iv || !ct) return null;
+      try { return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, key, unb64(ct)))) as T; }
+      catch { return null; } // wrong code, or tampered
+    },
+  };
 }
 
-export const removeFile = (d: Draft, id: string) => fetch(`/api/drops/${d.code}/files/${id}`, { method: "DELETE", headers: owner(d) });
-export const seal = (d: Draft, pin: string, minutes: number) =>
-  postJson(`/api/drops/${d.code}/seal`, { pin, minutes }, owner(d)).then(r => json<{ code: string; expiresAt: number }>(r));
-export const burn = (d: Draft) => fetch(`/api/drops/${d.code}`, { method: "DELETE", headers: owner(d) });
-export const peek = (code: string) => fetch(`/api/drops/${code}`).then(r => json<{ count: number; size: number; expiresAt: number }>(r));
-export const unlock = (code: string, pin: string) => postJson(`/api/drops/${code}/unlock`, { pin }).then(r => json<Unlocked>(r));
-
-/** Fetches every part of a file and joins them into one Blob. */
-export async function fetchFile(code: string, file: RemoteFile, token: string, onProgress?: (percent: number) => void) {
-  const parts: ArrayBuffer[] = [];
-  let got = 0;
-  for (let n = 0; n < file.chunks; n++) {
-    const res = await fetch(`/api/drops/${code}/files/${file.id}/chunks/${n}?t=${encodeURIComponent(token)}`);
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Download failed");
-    const buf = await res.arrayBuffer();
-    parts.push(buf);
-    got += buf.byteLength;
-    onProgress?.((got / Math.max(1, file.size)) * 100);
-  }
-  return new Blob(parts, { type: file.type || "application/octet-stream" });
+/** A random id for this browser's mailbox (only someone holding it can read what is sent there). */
+export function peerId() {
+  return b64(crypto.getRandomValues(new Uint8Array(18)));
 }
 
-// One download per file per page: carousel thumbnails, previews, metadata and the
-// Download button all share these bytes. Object URLs live as long as the page.
-const blobs = new Map<string, Promise<Blob>>();
-const urls = new Map<string, string>();
-const cacheKey = (code: string, file: RemoteFile) => `${code}/${file.id}`;
-
-export function loadBlob(code: string, file: RemoteFile, token: string) {
-  const key = cacheKey(code, file);
-  let p = blobs.get(key);
-  if (!p) {
-    p = fetchFile(code, file, token);
-    p.catch(() => blobs.delete(key));
-    blobs.set(key, p);
-  }
-  return p;
-}
-
-/** Bytes already fetched for a preview, if any (so "Download all" never downloads them twice). */
-export const cachedBlob = (code: string, file: RemoteFile) => blobs.get(cacheKey(code, file));
-
-/** The preview URL if it is already loaded, so a morph target can show the image on its first frame. */
-export const cachedPreview = (code: string, file: RemoteFile) => urls.get(cacheKey(code, file));
-
-export async function loadPreview(code: string, file: RemoteFile, token: string) {
-  const blob = await loadBlob(code, file, token);
-  const key = cacheKey(code, file);
-  let url = urls.get(key);
-  if (!url) { url = URL.createObjectURL(blob); urls.set(key, url); }
-  return url;
-}
+// ---- helpers ----------------------------------------------------------------------------------
 
 export function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url; a.download = name; a.rel = "noopener";
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 export const prettyCode = (code: string) => `${code.slice(0, 3)}-${code.slice(3)}`;
