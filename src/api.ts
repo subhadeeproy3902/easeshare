@@ -24,6 +24,7 @@ function putChunk(url: string, key: string, data: Blob, onProgress: (loaded: num
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
     xhr.setRequestHeader("x-upload-key", key);
+    xhr.setRequestHeader("content-type", "application/octet-stream");
     xhr.upload.onprogress = e => onProgress(e.loaded);
     xhr.onload = () => {
       if (xhr.status < 300) return resolve();

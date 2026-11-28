@@ -848,8 +848,8 @@ h1 em {
   color: var(--highest);
 }
 .qr {
-  height: 300px;
-  w
+  width: 112px;
+  height: 112px;
   padding: 10px;
   border-radius: 20px;
   background: #fff;
@@ -1241,8 +1241,8 @@ h1 em {
   gap: 14px;
 }
 .mini-share .qr {
-  width: 92px;
-  height: 92px;
+  width: 150px;
+  height: 150px;
   padding: 8px;
   border-radius: 16px;
 }
