@@ -300,97 +300,6 @@ function Ring() {
     </div>
   );
 }
-
-function Features() {
-  const [qr, setQr] = useState("");
-  useEffect(() => {
-    QRCode.toString(`${location.origin}/r/K7QM2X`, {
-      type: "svg",
-      margin: 0,
-      color: { dark: "#0a0a0a", light: "#ffffff00" },
-    }).then(setQr, () => {});
-  }, []);
-  return (
-    <section className="section" id="features">
-      <div className="wrap" style={{ maxWidth: 1080 }}>
-        <motion.div className="section-head" {...reveal()}>
-          <span className="kicker">Built for quick hand-offs</span>
-          <h2>Small tool. Careful details.</h2>
-          <p>
-            Everything you need to pass a file to someone, and nothing that
-            keeps it around.
-          </p>
-        </motion.div>
-        <div className="bento">
-          <motion.article className="feature" {...reveal(0.05)}>
-            <div className="feature-art">
-              <div className="mini-pin">
-                <span>4</span>
-                <span>8</span>
-                <span className="on">2</span>
-                <span className="dot">·</span>
-              </div>
-            </div>
-            <h3>A PIN on every share</h3>
-            <p>
-              Four digits stand between the link and your files. Five wrong
-              tries and the share deletes itself.
-            </p>
-          </motion.article>
-          <motion.article className="feature" {...reveal(0.1)}>
-            <div className="feature-art">
-              <Ring />
-            </div>
-            <h3>A timer you choose</h3>
-            <p>10 minutes to 7 days. Then it's gone.</p>
-          </motion.article>
-          <motion.article className="feature" {...reveal(0.15)}>
-            <div className="feature-art">
-              <div className="mini-share">
-                {qr && (
-                  <div
-                    className="qr"
-                    dangerouslySetInnerHTML={{ __html: qr }}
-                  />
-                )}
-              </div>
-            </div>
-            <h3>Link, code or QR</h3>
-            <p>Copy a link, read out a code, or let them scan it.</p>
-          </motion.article>
-          <motion.article className="feature" {...reveal(0.2)}>
-            <div className="feature-art">
-              <dl className="mini-meta">
-                <div>
-                  <dt>Camera</dt>
-                  <dd>OnePlus 12</dd>
-                </div>
-                <div>
-                  <dt>Exposure</dt>
-                  <dd>1/250s · f/1.8</dd>
-                </div>
-                <div>
-                  <dt>Dimensions</dt>
-                  <dd>4096 × 3072</dd>
-                </div>
-                <div>
-                  <dt>Location</dt>
-                  <dd className="link">22.5695, 88.3593 ↗</dd>
-                </div>
-              </dl>
-            </div>
-            <h3>Photo details, up front</h3>
-            <p>
-              Receivers see a preview with size, camera, exposure and location.
-              Senders get a heads-up when a photo carries GPS.
-            </p>
-          </motion.article>
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export default function App() {
   const [mode, setMode] = useState<Mode>(initialCode ? "receive" : "send");
   const [step, setStep] = useState(-1);
@@ -562,8 +471,6 @@ export default function App() {
             </motion.div>
           </div>
         </section>
-
-        <Features />
 
         <section className="section" id="how">
           <div className="wrap">
