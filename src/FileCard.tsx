@@ -3,14 +3,15 @@ import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, CircleAlert, Download, File as FileIcon, FileArchive, FileImage, FilePlay, FileText, LoaderCircle } from "lucide-react";
 import exifr from "exifr";
 import { formatFileSize } from "./components/arc/file-dropzone/file-dropzone";
-import { fetchFile, saveBlob, type RemoteFile } from "./api";
+import { cachedPreview, fetchFile, loadBlob, loadPreview, saveBlob, type RemoteFile } from "./api";
 
 const PREVIEW = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp"]);
 const PREVIEW_MAX = 30 * 1024 * 1024;
-const ext = (name: string) => (name.includes(".") ? name.split(".").pop()!.toUpperCase() : "FILE");
+export const isPreviewable = (f: RemoteFile) => PREVIEW.has(f.type) && f.size <= PREVIEW_MAX;
+export const ext = (name: string) => (name.includes(".") ? name.split(".").pop()!.toUpperCase() : "FILE");
 
-function Icon({ type, name }: { type: string; name: string }) {
-  const p = { size: 19, strokeWidth: 1.75 };
+export function Icon({ type, name, size = 19 }: { type: string; name: string; size?: number }) {
+  const p = { size, strokeWidth: 1.75 };
   const e = ext(name).toLowerCase();
   if (type.startsWith("image/")) return <FileImage {...p} />;
   if (type.startsWith("video/")) return <FilePlay {...p} />;
@@ -26,10 +27,13 @@ type Exif = Partial<{
 
 const shutter = (t: number) => (t >= 1 ? `${t}s` : `1/${Math.round(1 / t)}s`);
 
-export function FileCard({ file, code, token }: { file: RemoteFile; code: string; token: string }) {
-  const image = PREVIEW.has(file.type) && file.size <= PREVIEW_MAX;
+/** `morphId` is set when the card opens out of the carousel: the picture morphs from the carousel card
+ *  (shared layoutId) and the rest fades in once the surface has taken its new shape. */
+export function FileCard({ file, code, token, morphId }: { file: RemoteFile; code: string; token: string; morphId?: string }) {
+  const image = isPreviewable(file);
   const blob = useRef<Blob | null>(null);
-  const [preview, setPreview] = useState("");
+  const [preview, setPreview] = useState(() => (image && cachedPreview(code, file)) || "");
+  const [cached] = useState(() => !!preview);
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
   const [exif, setExif] = useState<Exif | null>(null);
   const [showMeta, setShowMeta] = useState(true);
@@ -38,15 +42,14 @@ export function FileCard({ file, code, token }: { file: RemoteFile; code: string
   // Images are fetched once: the same bytes feed the preview, the metadata and the download.
   useEffect(() => {
     if (!image) return;
-    let live = true, url = "";
-    fetchFile(code, file, token).then(b => {
+    let live = true;
+    loadPreview(code, file, token).then(url => { if (live) setPreview(url); }, () => {});
+    loadBlob(code, file, token).then(b => {
       if (!live) return;
       blob.current = b;
-      url = URL.createObjectURL(b);
-      setPreview(url);
       exifr.parse(b, { tiff: true, exif: true, gps: true }).then((d: Exif | undefined) => live && setExif(d ?? {}), () => live && setExif({}));
     }, () => live && setExif({}));
-    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+    return () => { live = false; };
   }, [image, code, file, token]);
 
   async function download() {
@@ -88,16 +91,27 @@ export function FileCard({ file, code, token }: { file: RemoteFile; code: string
   }
   const narrow = rows.filter(r => !r.wide), wide = rows.filter(r => r.wide);
 
+  const later = morphId
+    ? { initial: { opacity: 0 }, animate: { opacity: 1, transition: { delay: 0.16, duration: 0.22 } }, exit: { opacity: 0, transition: { duration: 0.08 } } }
+    : {};
+
   return (
-    <article className="file">
+    <article className={morphId ? "file in-sheet" : "file"}>
       {image && (
-        <div className="file-preview">
+        <motion.div className="file-preview" layoutId={morphId ? `${morphId}-media` : undefined} style={{ borderRadius: 20 }}>
           {preview ? (
-            <motion.img src={preview} alt={file.name} initial={{ opacity: 0 }} animate={{ opacity: dims ? 1 : 0 }} transition={{ duration: 0.3 }}
+            <motion.img src={preview} alt={file.name} initial={{ opacity: cached ? 1 : 0 }} animate={{ opacity: cached || dims ? 1 : 0 }} transition={{ duration: 0.3 }}
               onLoad={e => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
           ) : <span className="loading"><LoaderCircle size={15} className="spin" />Loading preview</span>}
-        </div>
+        </motion.div>
       )}
+      {!image && morphId && (
+        <motion.div className="file-preview file-type" layoutId={`${morphId}-media`} style={{ borderRadius: 20 }}>
+          <Icon type={file.type} name={file.name} size={44} />
+          <b>{ext(file.name)}</b>
+        </motion.div>
+      )}
+      <motion.div {...later}>
       <div className="file-head">
         <span className="file-icon"><Icon type={file.type} name={file.name} /></span>
         <div style={{ minWidth: 0 }}>
@@ -131,6 +145,7 @@ export function FileCard({ file, code, token }: { file: RemoteFile; code: string
           </AnimatePresence>
         </>
       )}
+      </motion.div>
     </article>
   );
 }

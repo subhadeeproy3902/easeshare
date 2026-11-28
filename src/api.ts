@@ -85,6 +85,37 @@ export async function fetchFile(code: string, file: RemoteFile, token: string, o
   return new Blob(parts, { type: file.type || "application/octet-stream" });
 }
 
+// One download per file per page: carousel thumbnails, previews, metadata and the
+// Download button all share these bytes. Object URLs live as long as the page.
+const blobs = new Map<string, Promise<Blob>>();
+const urls = new Map<string, string>();
+const cacheKey = (code: string, file: RemoteFile) => `${code}/${file.id}`;
+
+export function loadBlob(code: string, file: RemoteFile, token: string) {
+  const key = cacheKey(code, file);
+  let p = blobs.get(key);
+  if (!p) {
+    p = fetchFile(code, file, token);
+    p.catch(() => blobs.delete(key));
+    blobs.set(key, p);
+  }
+  return p;
+}
+
+/** Bytes already fetched for a preview, if any (so "Download all" never downloads them twice). */
+export const cachedBlob = (code: string, file: RemoteFile) => blobs.get(cacheKey(code, file));
+
+/** The preview URL if it is already loaded, so a morph target can show the image on its first frame. */
+export const cachedPreview = (code: string, file: RemoteFile) => urls.get(cacheKey(code, file));
+
+export async function loadPreview(code: string, file: RemoteFile, token: string) {
+  const blob = await loadBlob(code, file, token);
+  const key = cacheKey(code, file);
+  let url = urls.get(key);
+  if (!url) { url = URL.createObjectURL(blob); urls.set(key, url); }
+  return url;
+}
+
 export function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

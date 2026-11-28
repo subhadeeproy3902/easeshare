@@ -4,9 +4,12 @@ import { ArrowRight, CircleAlert, Download, Inbox, LoaderCircle, Lock, Timer } f
 import { formatFileSize } from "./components/arc/file-dropzone/file-dropzone";
 import { PinInput } from "./PinInput";
 import { FileCard } from "./FileCard";
-import { fetchFile, peek, saveBlob, timeLeft, unlock, type Unlocked } from "./api";
+import { FileCoverflow } from "./FileCoverflow";
+import { cachedBlob, fetchFile, peek, saveBlob, timeLeft, unlock, type Unlocked } from "./api";
 import { useNow } from "./useNow";
 
+/** From this many files on, the receiver gets a coverflow instead of a list. */
+const COVERFLOW_AT = 5;
 const clean = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 
 export function ReceivePanel({ initialCode }: { initialCode: string }) {
@@ -47,7 +50,7 @@ export function ReceivePanel({ initialCode }: { initialCode: string }) {
       for (let i = 0; i < open.files.length; i++) {
         const f = open.files[i]!;
         setAll(`${i + 1} of ${open.files.length}`);
-        try { saveBlob(await fetchFile(code, f, open.token), f.name); } catch { /* the card shows its own error */ }
+        try { saveBlob(await (cachedBlob(code, f) ?? fetchFile(code, f, open.token)), f.name); } catch { /* the card shows its own error */ }
       }
       setAll("");
     }
@@ -67,7 +70,9 @@ export function ReceivePanel({ initialCode }: { initialCode: string }) {
             </button>
           )}
         </div>
-        {left <= 0 ? <p className="error-text"><CircleAlert size={14} />This share has expired.</p> : (
+        {left <= 0 ? <p className="error-text"><CircleAlert size={14} />This share has expired.</p> : open.files.length >= COVERFLOW_AT ? (
+          <FileCoverflow files={open.files} code={code} token={open.token} />
+        ) : (
           <div className="files">
             {open.files.map((f, i) => (
               <motion.div key={f.id} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, ease: [0.2, 0, 0, 1], delay: i * 0.06 }}>

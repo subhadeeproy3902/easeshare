@@ -22,6 +22,7 @@ When time runs out, every byte is deleted. No accounts, no tracking.
 - **PIN-protected.** The PIN is stored only as a scrypt hash. Five wrong attempts delete the share.
 - **A real share link.** `https://easeshare.netlify.app/r/ABC123`, with copy, native share and a QR code, plus a short code to type by hand.
 - **Image previews with metadata.** The receiver sees dimensions, megapixels, format, camera, lens, exposure, focal length, date taken and GPS location (with a map link), then downloads with one click.
+- **Coverflow for big shares.** Five files or more show as a 3D coverflow (swipe, arrow keys); the front card morphs into a full view with the preview, details and download.
 - **Location warning.** The sender is told before sharing if a photo carries GPS coordinates.
 - **Delete any time.** The sender can delete a share early.
 - **Serverless.** Netlify Functions and Netlify Blobs in production; the same API runs locally on a small Node server.
@@ -121,6 +122,7 @@ Owner routes need the `x-upload-key` header returned when the draft is created.
 React 19, Vite, [Motion](https://motion.dev), [lucide](https://lucide.dev), [exifr](https://github.com/MikeKovarik/exifr) for photo metadata, [qrcode](https://github.com/soldair/node-qrcode), DM Sans and DM Mono, Netlify Functions and [Netlify Blobs](https://docs.netlify.com/blobs/overview/).
 
 - The file dropzone is [uiarc's File Dropzone](https://uiarc.dev/components/file-dropzone), included unchanged in `src/components/arc/file-dropzone/`. Its motion tokens in `src/components/arc/lib/` are EaseShare's own.
+- The coverflow follows the [Glassy Coverflow Carousel](https://21st.dev/@automateflows/components/glassy-coverflow-carousel) by automateflows on 21st.dev; opening a card is a shared-layout morph in the spirit of [uiarc Layout Morph](https://uiarc.dev/components/blocks/layout-morph) and [cult-ui Morph Surface](https://www.cult-ui.com/docs/components/morph-surface).
 - The hero light is [Aceternity UI's Spotlight](https://ui.aceternity.com/components/spotlight-new) (`src/components/aceternity/`), tinted blue, with the sway done in CSS so it pauses off screen.
 
 ## License

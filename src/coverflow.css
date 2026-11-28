@@ -1,0 +1,289 @@
+/* Coverflow for shares with 5+ files (geometry after automateflows' Glassy Coverflow on 21st.dev) */
+.cf { position: relative; margin-top: 18px; }
+
+.cf-stage {
+  position: relative;
+  height: calc(var(--cf-w) * 0.75 + 92px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  perspective: 1000px;
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+}
+.cf-stage[data-dragging] { cursor: grabbing; }
+.cf-stage[data-dragging] .cf-card { transition: none; }
+
+/* a soft blue pool of light under the deck */
+.cf-floor {
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 80%;
+  height: 46px;
+  translate: -50% 0;
+  background: radial-gradient(closest-side, rgb(59 123 255 / 0.22), rgb(59 123 255 / 0.06) 60%, transparent);
+  pointer-events: none;
+}
+
+.cf-card {
+  position: absolute;
+  width: var(--cf-w);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  backface-visibility: hidden;
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.5s ease;
+  will-change: transform;
+  -webkit-tap-highlight-color: transparent;
+}
+.cf-card:focus-visible { outline: none; }
+.cf-card:focus-visible .cf-surface { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--primary); }
+
+.cf-surface {
+  display: block;
+  padding: 6px;
+  background: linear-gradient(180deg, #1a1a1a, #131313);
+  border: 1px solid var(--line);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 18px 36px -12px rgb(0 0 0 / 0.7);
+  overflow: hidden;
+}
+.cf-card[data-active] .cf-surface {
+  border-color: rgb(122 165 255 / 0.28);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.08),
+    0 24px 48px -14px rgb(0 0 0 / 0.8),
+    0 0 0 1px rgb(59 123 255 / 0.08),
+    0 10px 40px -10px rgb(59 123 255 / 0.35);
+}
+
+.cf-media {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 0%, #1d2638, #0c0c0c 70%);
+}
+.cf-media > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+.cf-shade {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: var(--shade, 0);
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+.cf-type {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  color: var(--accent-text);
+}
+.cf-type b {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--text-2);
+  padding: 3px 8px;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.06);
+}
+.cf-open {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  translate: -50% 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  background: rgb(10 10 10 / 0.72);
+  border: 1px solid rgb(255 255 255 / 0.14);
+  backdrop-filter: blur(8px);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 0.2s, background-color 0.2s;
+}
+.cf-card[data-active]:hover .cf-open,
+.cf-card[data-active]:focus-visible .cf-open { opacity: 1; }
+.cf-card[data-active]:hover .cf-open { background: var(--primary); border-color: transparent; }
+
+.cf-info {
+  display: grid;
+  gap: 3px;
+  padding: 10px 8px 6px;
+  min-width: 0;
+}
+.cf-info strong {
+  font-size: 13.5px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cf-info span {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.cf-bottom {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.cf-dock {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 4px 4px 16px;
+  border-radius: 9999px;
+  border: 1px solid var(--line);
+  background: var(--popover);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+.cf-pos {
+  display: inline-flex;
+  gap: 5px;
+  margin-right: 8px;
+  padding-right: 12px;
+  border-right: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.cf-pos > span:first-child { color: var(--text); }
+.cf-dock button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 9999px;
+  background: none;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+.cf-dock button:hover { background: rgb(255 255 255 / 0.07); }
+.cf-dock button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.cf-hint {
+  margin: 0;
+  max-width: 34ch;
+  line-height: 1.5;
+  text-wrap: balance;
+  font-size: 12px;
+  color: var(--text-3);
+  text-align: center;
+}
+
+/* The opened file: the front card morphs into this sheet */
+.cf-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgb(5 5 5 / 0.66);
+  backdrop-filter: blur(10px);
+}
+.cf-sheet-wrap {
+  position: fixed;
+  inset: 0;
+  z-index: 91;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+.cf-sheet {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: linear-gradient(180deg, #181818, #121212);
+  border: 1px solid rgb(255 255 255 / 0.12);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.07),
+    0 40px 120px -20px rgb(0 0 0 / 0.9),
+    0 0 80px -30px rgb(59 123 255 / 0.4);
+  scrollbar-width: thin;
+}
+.cf-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(10 10 10 / 0.7);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  cursor: pointer;
+}
+.cf-close:hover { background: rgb(30 30 30 / 0.9); }
+.cf-close:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* FileCard inside the sheet: the sheet is the surface */
+.file.in-sheet { border: 0; border-radius: 0; background: none; }
+.file.in-sheet .file-preview { margin: 8px 8px 0; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-card, .cf-shade, .cf-open { transition: none; }
+}
+.cf-hint svg { vertical-align: -2px; margin: 0 1px; }
+/* non-image files get a large type tile in the sheet, morphed from the card's tile */
+.file-preview.file-type {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 12px;
+  min-height: 220px;
+  color: var(--accent-text);
+  background: radial-gradient(120% 90% at 50% 0%, #1d2638, #0c0c0c 70%);
+}
+.file-type b {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--text-2);
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.06);
+}
