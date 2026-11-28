@@ -1,0 +1,49 @@
+{
+  "name": "easeshare",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Temporary, PIN-protected file sharing with self-destructing links",
+  "license": "MIT",
+  "author": "Subhadeep Roy",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/subhadeeproy3902/easeshare.git"
+  },
+  "keywords": [
+    "file-sharing",
+    "file-transfer",
+    "temporary",
+    "self-destructing",
+    "pin",
+    "react",
+    "vite",
+    "nodejs"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "node server.js",
+    "start:lan": "HOST=0.0.0.0 node server.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "exifr": "^7.1.3",
+    "lucide-react": "^1.82.0",
+    "motion": "^12.0.0",
+    "qrcode": "^1.5.4",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0"
+  }
+}
