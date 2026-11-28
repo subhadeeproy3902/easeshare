@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ChevronDown, Download, File as FileIcon, FileArchive, FileImage, FilePlay, FileText } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, Download, File as FileIcon, FileArchive, FileImage, FilePlay, FileText, LoaderCircle } from "lucide-react";
 import exifr from "exifr";
 import { formatFileSize } from "./components/arc/file-dropzone/file-dropzone";
-import { fileUrl, type RemoteFile } from "./api";
+import { fetchFile, saveBlob, type RemoteFile } from "./api";
 
 const PREVIEW = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp"]);
+const PREVIEW_MAX = 30 * 1024 * 1024;
 const ext = (name: string) => (name.includes(".") ? name.split(".").pop()!.toUpperCase() : "FILE");
 
 function Icon({ type, name }: { type: string; name: string }) {
@@ -20,24 +21,48 @@ function Icon({ type, name }: { type: string; name: string }) {
 
 type Exif = Partial<{
   Make: string; Model: string; LensModel: string; ISO: number; FNumber: number; ExposureTime: number; FocalLength: number;
-  DateTimeOriginal: Date; CreateDate: Date; Software: string; latitude: number; longitude: number; ColorSpace: number;
+  DateTimeOriginal: Date; CreateDate: Date; Software: string; latitude: number; longitude: number;
 }>;
 
 const shutter = (t: number) => (t >= 1 ? `${t}s` : `1/${Math.round(1 / t)}s`);
 
 export function FileCard({ file, code, token }: { file: RemoteFile; code: string; token: string }) {
-  const image = PREVIEW.has(file.type);
-  const inlineUrl = fileUrl(code, file.index, token, true);
+  const image = PREVIEW.has(file.type) && file.size <= PREVIEW_MAX;
+  const blob = useRef<Blob | null>(null);
+  const [preview, setPreview] = useState("");
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
   const [exif, setExif] = useState<Exif | null>(null);
   const [showMeta, setShowMeta] = useState(true);
+  const [state, setState] = useState<{ phase: "idle" | "loading" | "done" | "error"; pct?: number; msg?: string }>({ phase: "idle" });
 
+  // Images are fetched once: the same bytes feed the preview, the metadata and the download.
   useEffect(() => {
     if (!image) return;
-    let live = true;
-    exifr.parse(inlineUrl, { tiff: true, exif: true, gps: true }).then((d: Exif | undefined) => { if (live) setExif(d ?? {}); }, () => { if (live) setExif({}); });
-    return () => { live = false; };
-  }, [image, inlineUrl]);
+    let live = true, url = "";
+    fetchFile(code, file, token).then(b => {
+      if (!live) return;
+      blob.current = b;
+      url = URL.createObjectURL(b);
+      setPreview(url);
+      exifr.parse(b, { tiff: true, exif: true, gps: true }).then((d: Exif | undefined) => live && setExif(d ?? {}), () => live && setExif({}));
+    }, () => live && setExif({}));
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [image, code, file, token]);
+
+  async function download() {
+    if (state.phase === "loading") return;
+    try {
+      if (!blob.current) {
+        setState({ phase: "loading", pct: 0 });
+        blob.current = await fetchFile(code, file, token, pct => setState({ phase: "loading", pct }));
+      }
+      saveBlob(blob.current, file.name);
+      setState({ phase: "done" });
+      setTimeout(() => setState({ phase: "idle" }), 1800);
+    } catch (err) {
+      setState({ phase: "error", msg: (err as Error).message });
+    }
+  }
 
   const rows: { k: string; v: React.ReactNode; wide?: boolean }[] = [];
   if (dims) {
@@ -49,28 +74,29 @@ export function FileCard({ file, code, token }: { file: RemoteFile; code: string
   if (exif) {
     const camera = [exif.Make, exif.Model?.replace(exif.Make ?? "", "").trim()].filter(Boolean).join(" ");
     if (camera) rows.push({ k: "Camera", v: camera });
-    if (exif.LensModel) rows.push({ k: "Lens", v: exif.LensModel, wide: true });
     const exposure = [exif.ExposureTime && shutter(exif.ExposureTime), exif.FNumber && `f/${exif.FNumber}`, exif.ISO && `ISO ${exif.ISO}`].filter(Boolean).join(" · ");
     if (exposure) rows.push({ k: "Exposure", v: exposure });
     if (exif.FocalLength) rows.push({ k: "Focal length", v: `${exif.FocalLength < 10 ? Number(exif.FocalLength.toFixed(1)) : Math.round(exif.FocalLength)} mm` });
     const taken = exif.DateTimeOriginal ?? exif.CreateDate;
     if (taken instanceof Date && !isNaN(+taken)) rows.push({ k: "Taken", v: taken.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) });
     if (exif.Software) rows.push({ k: "Software", v: exif.Software });
+    if (exif.LensModel) rows.push({ k: "Lens", v: exif.LensModel, wide: true });
     if (typeof exif.latitude === "number" && typeof exif.longitude === "number") {
       const lat = exif.latitude.toFixed(5), lon = exif.longitude.toFixed(5);
       rows.push({ k: "Location", wide: true, v: <a href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`} target="_blank" rel="noreferrer noopener">{lat}, {lon} ↗</a> });
     }
   }
-
   const narrow = rows.filter(r => !r.wide), wide = rows.filter(r => r.wide);
 
   return (
     <article className="file">
       {image && (
-        <a className="file-preview" href={inlineUrl} target="_blank" rel="noreferrer">
-          <motion.img src={inlineUrl} alt={file.name} initial={{ opacity: 0, scale: 1.02 }} animate={dims ? { opacity: 1, scale: 1 } : {}} transition={{ duration: 0.5 }}
-            onLoad={e => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
-        </a>
+        <div className="file-preview">
+          {preview ? (
+            <motion.img src={preview} alt={file.name} initial={{ opacity: 0 }} animate={{ opacity: dims ? 1 : 0 }} transition={{ duration: 0.3 }}
+              onLoad={e => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
+          ) : <span className="loading"><LoaderCircle size={15} className="spin" />Loading preview</span>}
+        </div>
       )}
       <div className="file-head">
         <span className="file-icon"><Icon type={file.type} name={file.name} /></span>
@@ -78,17 +104,23 @@ export function FileCard({ file, code, token }: { file: RemoteFile; code: string
           <div className="file-name" title={file.name}>{file.name}</div>
           <div className="file-sub">{formatFileSize(file.size)} · {ext(file.name)}{dims ? ` · ${dims.w}×${dims.h}` : ""}</div>
         </div>
-        <a className="btn btn-primary btn-sm" href={fileUrl(code, file.index, token)} download={file.name}><Download size={15} />Download</a>
+        <button className={`btn btn-sm ${state.phase === "error" ? "btn-danger" : "btn-primary"}`} onClick={download} aria-label={`Download ${file.name}`}>
+          {state.phase === "loading" ? <><LoaderCircle size={15} className="spin" />{Math.round(state.pct ?? 0)}%</>
+            : state.phase === "done" ? <><Check size={15} />Saved</>
+            : state.phase === "error" ? <><CircleAlert size={15} />Retry</>
+            : <><Download size={15} />Download</>}
+        </button>
       </div>
+      {state.phase === "error" && <p className="error-text" style={{ margin: "0 16px 12px" }}>{state.msg}</p>}
       {image && (
         <>
           <button className="meta-toggle" onClick={() => setShowMeta(s => !s)} aria-expanded={showMeta}>
             <span>Image details</span>
-            <motion.span animate={{ rotate: showMeta ? 180 : 0 }} style={{ display: "grid" }}><ChevronDown size={15} /></motion.span>
+            <motion.span animate={{ rotate: showMeta ? 180 : 0 }} transition={{ duration: 0.12 }} style={{ display: "grid" }}><ChevronDown size={15} /></motion.span>
           </button>
           <AnimatePresence initial={false}>
             {showMeta && (
-              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ type: "spring", stiffness: 320, damping: 36 }} style={{ overflow: "hidden" }}>
+              <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.26, ease: [0.2, 0, 0, 1] }} style={{ overflow: "hidden" }}>
                 <dl className="meta-grid">
                   {narrow.map(r => <div key={r.k} className="meta-cell"><dt>{r.k}</dt><dd>{r.v}</dd></div>)}
                   {narrow.length % 2 === 1 && <div className="meta-cell" aria-hidden="true" />}

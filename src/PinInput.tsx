@@ -13,7 +13,7 @@ export function PinInput({ value, onChange, length = 4, error, autoFocus, label,
       {Array.from({ length }, (_, i) => {
         const current = focused && (i === value.length || (value.length === length && i === length - 1));
         return (
-          <div key={i} className={`pin-box ${current ? "is-current" : ""} ${error ? "is-error" : ""}`}>
+          <div key={i} className={`pin-box ${value[i] ? "is-filled" : ""} ${current ? "is-current" : ""} ${error ? "is-error" : ""}`}>
             {value[i] ? (
               <motion.span initial={{ opacity: 0, y: 6, filter: "blur(4px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.22 }}>{value[i]}</motion.span>
             ) : current ? <span className="pin-caret" /> : null}

@@ -5,7 +5,7 @@ import exifr from "exifr";
 import QRCode from "qrcode";
 import { FileDropzone, formatFileSize, type FileDropzoneUpload } from "./components/arc/file-dropzone/file-dropzone";
 import { PinInput } from "./PinInput";
-import { burn, createDraft, prettyCode, removeFile, seal, timeLeft, uploadFile, type Draft } from "./api";
+import { burn, createDraft, DEFAULT_LIMITS, getLimits, prettyCode, removeFile, seal, timeLeft, uploadFile, type Draft, type Limits } from "./api";
 import { useNow } from "./useNow";
 
 const TIMES = [
@@ -17,11 +17,13 @@ const TIMES = [
 
 type Sent = { code: string; expiresAt: number; count: number; size: number; pin: string };
 const LOCAL = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+const mb = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
 
 export function SendPanel({ onStep }: { onStep: (n: number) => void }) {
   const [round, setRound] = useState(0); // bumps to remount a clean dropzone
+  const [limits, setLimits] = useState<Limits>(DEFAULT_LIMITS);
   const draft = useRef<Promise<Draft> | null>(null);
-  const uploaded = useRef(new Map<File, number>());
+  const uploaded = useRef(new Map<File, string>());
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(0);
   const [ready, setReady] = useState(0);
@@ -32,18 +34,19 @@ export function SendPanel({ onStep }: { onStep: (n: number) => void }) {
   const [sealing, setSealing] = useState(false);
   const [sent, setSent] = useState<Sent | null>(null);
 
-  const getDraft = () => (draft.current ??= createDraft().catch(err => { draft.current = null; throw err; }));
-
+  useEffect(() => { getLimits().then(setLimits); }, []);
   useEffect(() => { onStep(sent ? 2 : ready > 0 ? 1 : 0); }, [sent, ready, onStep]);
+
+  const getDraft = () => (draft.current ??= createDraft().catch(err => { draft.current = null; throw err; }));
 
   const onUpload: FileDropzoneUpload = async (item, { onProgress, signal }) => {
     if (!item.file) throw new Error("Nothing to upload");
     setBusy(b => b + 1);
     try {
       const d = await getDraft();
-      const index = await uploadFile(d, item.file, onProgress, signal);
-      if (signal.aborted) return;
-      uploaded.current.set(item.file, index);
+      const id = await uploadFile(d, item.file, onProgress, signal);
+      if (signal.aborted) { removeFile(d, id); return; }
+      uploaded.current.set(item.file, id);
       setReady(uploaded.current.size);
     } finally { setBusy(b => b - 1); }
   };
@@ -51,8 +54,8 @@ export function SendPanel({ onStep }: { onStep: (n: number) => void }) {
   const onFilesChange = (list: File[]) => {
     setFiles(list);
     setError("");
-    for (const [file, index] of uploaded.current) {
-      if (!list.includes(file)) { uploaded.current.delete(file); draft.current?.then(d => removeFile(d, index)); }
+    for (const [file, id] of uploaded.current) {
+      if (!list.includes(file)) { uploaded.current.delete(file); draft.current?.then(d => removeFile(d, id)); }
     }
     setReady(uploaded.current.size);
     // Photos often carry the exact place they were taken; say so before they leave.
@@ -87,16 +90,16 @@ export function SendPanel({ onStep }: { onStep: (n: number) => void }) {
 
   if (sent) return <SentView sent={sent} onAgain={reset} onDestroy={destroy} />;
 
-  const label = sealing ? "Locking…" : busy > 0 ? "Uploading…" : ready === 0 ? "Add a file to continue" : pin.length < 4 ? "Set a 4-digit PIN" : "Create share link";
+  const label = sealing ? "Locking your share…" : busy > 0 ? `Uploading ${busy === 1 ? "1 file" : `${busy} files`}…` : ready === 0 ? "Add a file to continue" : pin.length < 4 ? "Set a 4-digit PIN" : "Create share link";
 
   return (
     <div>
-      <div className="field-label"><b>Files</b><small>{ready > 0 ? `${ready} ready` : "Up to 20 files · 2 GB"}</small></div>
-      <FileDropzone key={round} onUpload={onUpload} onFilesChange={onFilesChange} maxFiles={20} maxSize={2 * 1024 ** 3}
-        label="Drop files here" description="or click to browse, or paste from your clipboard" note="Images, documents, archives, anything" compactAt={2} />
+      <div className="field-label"><b>Files</b><small>{ready > 0 ? `${ready} ready · ${formatFileSize(files.filter(f => uploaded.current.has(f)).reduce((s, f) => s + f.size, 0))}` : `Up to ${limits.maxFiles} files · ${mb(limits.maxFile)} each`}</small></div>
+      <FileDropzone key={round} onUpload={onUpload} onFilesChange={onFilesChange} maxFiles={limits.maxFiles} maxSize={limits.maxFile}
+        label="Drop files here" description="or click to browse, or paste from your clipboard" note={`Photos, documents, archives · ${mb(limits.maxTotal)} per share`} compactAt={2} />
       <AnimatePresence>
         {gps > 0 && (
-          <motion.p className="hint" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
+          <motion.p className="hint warn" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
             <MapPin size={14} />{gps === 1 ? "1 photo includes" : `${gps} photos include`} the GPS location where it was taken. The receiver will see it.
           </motion.p>
         )}
@@ -125,7 +128,7 @@ function SentView({ sent, onAgain, onDestroy }: { sent: Sent; onAgain: () => voi
   const [qr, setQr] = useState("");
 
   useEffect(() => {
-    QRCode.toString(link, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#0c0d0c", light: "#ffffff00" } }).then(setQr, () => setQr(""));
+    QRCode.toString(link, { type: "svg", margin: 0, errorCorrectionLevel: "M", color: { dark: "#0a0a0a", light: "#ffffff00" } }).then(setQr, () => setQr(""));
   }, [link]);
 
   const copy = (what: string, text: string) => {
@@ -135,9 +138,9 @@ function SentView({ sent, onAgain, onDestroy }: { sent: Sent; onAgain: () => voi
   const canShare = typeof navigator.share === "function";
 
   return (
-    <motion.div className="sent" initial={{ opacity: 0, y: 10, filter: "blur(6px)" }} animate={{ opacity: 1, y: 0, filter: "blur(0px)" }} transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}>
+    <motion.div className="sent" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.2, 0, 0, 1] }}>
       <div className="sent-top">
-        <motion.div className="sent-badge" initial={{ scale: 0.6, rotate: -12 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 420, damping: 18, delay: 0.08 }}>
+        <motion.div className="sent-badge" initial={{ scale: 0.6 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 420, damping: 16, delay: 0.06 }}>
           <Check size={22} strokeWidth={2.6} />
         </motion.div>
         <div>
@@ -149,13 +152,13 @@ function SentView({ sent, onAgain, onDestroy }: { sent: Sent; onAgain: () => voi
       <div className="share-box">
         <div className="share-link">
           <code title={link}>{link}</code>
-          <button className="btn btn-primary btn-sm" onClick={() => copy("link", link)}>
+          <button className="btn btn-tint btn-sm" onClick={() => copy("link", link)}>
             {copied === "link" ? <Check size={15} /> : <Copy size={15} />}{copied === "link" ? "Copied" : "Copy link"}
           </button>
         </div>
         <div className="share-grid">
           <div>
-            <div className="code-label">Or enter code</div>
+            <div className="code-label">Or type the code</div>
             <div className="big-code" aria-label={`Code ${sent.code.split("").join(" ")}`}>{sent.code.slice(0, 3)}<span className="sep">-</span>{sent.code.slice(3)}</div>
             <div className="share-actions">
               {canShare && <button className="btn btn-secondary btn-sm" onClick={share}><Share2 size={15} />Share</button>}
@@ -167,18 +170,18 @@ function SentView({ sent, onAgain, onDestroy }: { sent: Sent; onAgain: () => voi
       </div>
 
       <div className="chips">
-        <span className="chip pin-chip"><KeyRound size={13} />PIN {sent.pin}</span>
+        <span className="chip brand"><KeyRound size={13} />PIN {sent.pin}</span>
         <span className="chip"><Timer size={13} />{timeLeft(sent.expiresAt - now)}</span>
         <span className="chip">{sent.count} {sent.count === 1 ? "file" : "files"} · {formatFileSize(sent.size)}</span>
       </div>
 
       {LOCAL && (
-        <p className="hint"><Info size={14} /><span>This link points to <code>{location.host}</code>, so it only opens on this computer. Run <code>pnpm start:lan</code> for devices on your Wi-Fi, or deploy EaseShare to share with anyone.</span></p>
+        <p className="hint"><Info size={14} /><span>This link points to <code>{location.host}</code>, so it only opens on this computer. Use <a href="https://easeshare.netlify.app" style={{ color: "var(--accent-text)" }}>easeshare.netlify.app</a> to share with anyone.</span></p>
       )}
 
       <div className="foot-actions">
-        <button className="btn btn-text" onClick={onAgain}><Plus size={15} />Share more files</button>
-        <button className="btn btn-text danger" onClick={onDestroy}><Trash2 size={15} />Delete now</button>
+        <button className="btn btn-ghost" onClick={onAgain}><Plus size={15} />Share more files</button>
+        <button className="btn btn-danger btn-sm" onClick={onDestroy}><Trash2 size={15} />Delete now</button>
       </div>
     </motion.div>
   );
