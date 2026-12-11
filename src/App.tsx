@@ -383,7 +383,7 @@ export default function App() {
             >
               <div className="eyebrow">
                 <span>
-                  <b>New</b>Peer-to-peer or Third Party, always PIN-protected
+                  <b>New</b>Peer-to-peer or Third Party
                 </span>
               </div>
               <h1>

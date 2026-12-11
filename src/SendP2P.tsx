@@ -153,8 +153,6 @@ function Sharing({ host, pin, onNew, onAgain }: { host: Host; pin: string; onNew
     );
   }
 
-  const connected = receivers.filter(r => r.state !== "gone" && r.state !== "failed").length;
-
   return (
     <motion.div className="sent" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.26, ease: [0.2, 0, 0, 1] }}>
       <div className="sent-top">
@@ -196,27 +194,7 @@ function Sharing({ host, pin, onNew, onAgain }: { host: Host; pin: string; onNew
 
       <p className="hint warn"><Info size={14} /><span>Keep this page open until they're done. The files come from this browser, so closing it stops the share.</span></p>
 
-      <section className="receivers" aria-live="polite">
-        <div className="receivers-head"><Users size={14} />{connected ? `${connected} connected` : "Receivers"}</div>
-        {receivers.length === 0 ? (
-          <p className="receivers-empty">No one has opened the link yet.</p>
-        ) : (
-          <ul>
-            {receivers.map(r => {
-              const pct = r.current ? Math.round((r.current.sent / Math.max(1, r.current.size)) * 100) : null;
-              return (
-                <li key={r.id} data-state={r.state}>
-                  <span className="rcv-dot" aria-hidden="true" />
-                  <span className="rcv-name">Receiver {r.n}</span>
-                  <span className="rcv-what" title={describe(r)}>{describe(r)}</span>
-                  <span className="rcv-num">{pct !== null ? `${pct}%` : r.bytes ? formatFileSize(r.bytes) : ""}</span>
-                  {pct !== null && <span className="rcv-bar" style={{ ["--p" as string]: `${pct}%` }} />}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      <p className="receivers-count" aria-live="polite"><Users size={15} />{receivers.length === 0 ? "No receivers yet" : `${receivers.length} ${receivers.length === 1 ? "receiver" : "receivers"} so far`}</p>
 
       {LOCAL && (
         <p className="hint"><Info size={14} /><span>This link points to <code>{location.host}</code>, so it only opens on this computer. Use <a href="https://easeshare.netlify.app" style={{ color: "var(--accent-text)" }}>easeshare.netlify.app</a> to share with anyone.</span></p>
