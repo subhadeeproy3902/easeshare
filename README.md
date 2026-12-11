@@ -8,7 +8,7 @@
 
 Two ways to share, one 4-digit PIN, one link.<br />
 **Peer-to-peer:** straight from your browser to theirs, never uploaded, no size limit.<br />
-**Upload:** a link that works while you're offline and deletes itself when time is up. No account.
+**Third Party:** a link, kept on EaseShare's server, that works while you're offline and deletes itself when time is up. No account.
 
 **[easeshare.netlify.app](https://easeshare.netlify.app)**
 
@@ -18,10 +18,10 @@ Two ways to share, one 4-digit PIN, one link.<br />
 
 ## Features
 
-- **Two modes, one switch.** Pick **Peer-to-peer** or **Upload** on the tabs at the top of the card; the **?** next to GitHub opens a short explainer of both. The last choice is remembered, and when receiving the tab shows which kind of share the code is.
+- **Two modes, one switch.** Pick **Peer-to-peer** or **Third Party** on the tabs at the top of the card; the **?** next to GitHub opens a short explainer of both. The last choice is remembered, and when receiving the tab shows which kind of share the code is.
 - **Peer-to-peer.** Files go directly from the sender's browser to the receiver's over WebRTC. They are never uploaded or stored anywhere. No timer: the share lives while the sender's page is open.
 - **Any size (peer-to-peer).** No upload limit, because there is no upload. Large files on Chrome and Edge stream straight to disk.
-- **Upload.** Files are uploaded to EaseShare's server (Netlify Blobs), so the sender can close the page. They are deleted when the timer ends (10 minutes to 7 days) or after 5 wrong PINs. Up to 100 MB per file, 250 MB and 10 files per share.
+- **Third Party.** Files are uploaded to EaseShare's server (Netlify Blobs), so the sender can close the page. They are deleted when the timer ends (10 minutes to 7 days) or after 5 wrong PINs. Up to 100 MB per file, 250 MB and 10 files per share.
 - **One kind of link.** `/r/CODE` works for both; the receiver's page finds out which kind of share it is.
 - **PIN-protected.** The PIN is checked in the sender's browser. Five wrong tries close the share for everyone.
 - **A real share link.** `https://easeshare.netlify.app/r/ABC123`, with copy, native share and a QR code, plus a short code to type by hand.
@@ -34,12 +34,12 @@ Two ways to share, one 4-digit PIN, one link.<br />
 
 | Share | Receive |
 | --- | --- |
-| ![Mode tabs on the card, and an upload link with QR code](docs/share.png) | ![Image preview with metadata](docs/receive.png) |
+| ![Mode tabs on the card, and a Third Party link with QR code](docs/share.png) | ![Image preview with metadata](docs/receive.png) |
 
 ## How it works
 
-1. **Pick a mode and drop your files.** Peer-to-peer keeps them on your device; Upload sends them to EaseShare's server.
-2. **Set a PIN.** Uploads also get a timer, from 10 minutes to 7 days.
+1. **Pick a mode and drop your files.** Peer-to-peer keeps them on your device; Third Party sends them to EaseShare's server.
+2. **Set a PIN.** Third Party shares also get a timer, from 10 minutes to 7 days.
 3. **Send the link.** The receiver opens it, types the PIN, previews and downloads. Peer-to-peer: keep your page open until they're done.
 
 ### Peer-to-peer
@@ -60,7 +60,7 @@ Sender's browser                                          Receiver's browser
 - **Transfer.** One ordered data channel, encrypted end to end with DTLS. Files are read from disk 1 MB at a time and sent in messages of up to 256 KB (the largest both browsers accept). Sending pauses when 8 MB is queued and resumes below 2 MB, so memory stays flat on the sender's side.
 - **Receiving.** Small files are assembled in memory. Files over 256 MB on Chrome and Edge are written straight to disk with the File System Access API, and "Download all" for large shares saves into a folder you pick.
 
-### Upload
+### Third Party
 
 Files are uploaded in 3 MB chunks to a Netlify Function and kept in a Netlify Blobs store (`easeshare`). The PIN is stored only as a scrypt hash. A share is deleted when its timer ends, after 5 wrong PINs, or when the sender presses "Delete now"; a sweep every 10 minutes removes anything left over.
 
@@ -68,7 +68,7 @@ Files are uploaded in 3 MB chunks to a Netlify Function and kept in a Netlify Bl
 
 - **Peer-to-peer: the sender's page has to stay open** until the receivers are done. EaseShare warns before you leave and keeps the screen awake.
 - **Peer-to-peer: there is no relay.** Some office, school and mobile networks block direct connections between devices. Then the transfer can't start and EaseShare says so; trying another network (or both on the same Wi-Fi) usually works.
-- **Upload:** 100 MB per file, 250 MB and 10 files per share.
+- **Third Party:** 100 MB per file, 250 MB and 10 files per share.
 - On Firefox and Safari, very large peer-to-peer files are held in memory while they arrive, so they are limited by RAM.
 
 ## Quick start
@@ -115,7 +115,7 @@ Nothing to configure. Peer-to-peer files never reach the deploy; uploaded files 
 - Share codes are unique across both modes.
 - Peer-to-peer: the PIN never leaves the receiver except over the encrypted direct connection, and only the sender's browser checks it. 5 wrong tries in total stop the share. File names and contents are sent only after the right PIN.
 - Handshake messages are AES-GCM encrypted with a key derived from the share code (PBKDF2), read once, then deleted. The mailbox only stores ciphertext. A room closes when the sender stops, leaves, or its page is silent for 10 minutes.
-- Upload: the PIN is checked on the server against a scrypt hash; 5 wrong tries delete the share. File names are shown only after the right PIN, and downloads need a token from the unlock. Files are not end-to-end encrypted in this mode (HTTPS in transit, Netlify's storage at rest).
+- Third Party: the PIN is checked on the server against a scrypt hash; 5 wrong tries delete the share. File names are shown only after the right PIN, and downloads need a token from the unlock. Files are not end-to-end encrypted in this mode (HTTPS in transit, Netlify's storage at rest).
 - Only the sender can read the sender's mailbox (a secret key returned when the room opens); each receiver reads from a random 144-bit mailbox id.
 - Files are encrypted in transit by WebRTC (DTLS) between the two browsers.
 - Received files are offered as downloads; only common image types are previewed, and thumbnails are accepted only as JPEG data.

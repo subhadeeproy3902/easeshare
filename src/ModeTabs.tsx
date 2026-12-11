@@ -1,4 +1,4 @@
-// The share-mode tabs ("Peer-to-peer" | "Upload") on top of the card, after interior.dev's Tabs
+// The share-mode tabs ("Peer-to-peer" | "Third Party") on top of the card, after interior.dev's Tabs
 // (https://www.interior.dev/docs/tabs): folder tabs on a hairline, a tinted block that slides to the selected one.
 // Also the "?" button (in the nav) that morphs into a short explainer of both modes.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
@@ -10,7 +10,7 @@ export type SendMode = "p2p" | "upload";
 
 const MODES: { id: SendMode; label: string; hint: string; icon: ReactNode }[] = [
   { id: "p2p", label: "Peer-to-peer", hint: "Direct, no size limit", icon: <MonitorSmartphone size={16} /> },
-  { id: "upload", label: "Upload", hint: "Link that expires", icon: <CloudUpload size={16} /> },
+  { id: "upload", label: "Third Party", hint: "Link that expires", icon: <CloudUpload size={16} /> },
 ];
 
 const SLIDE: Transition = { type: "spring", stiffness: 620, damping: 42, mass: 0.35 };
@@ -56,9 +56,9 @@ const HELP = `
 - Files go **straight from your browser to theirs**, encrypted. They never touch a server.
 - **Both of you need to be online**, and this page has to stay open until they're done.
 - **No timer, no size limit.** Sharing stops when you press Stop or close the page.
-- Some office, school or mobile networks block direct connections. If it can't connect, try another network or Upload.
+- Some office, school or mobile networks block direct connections. If it can't connect, try another network or Third Party.
 
-### Upload
+### Third Party
 - Files are **uploaded to EaseShare's server** (hosted on Netlify), so you can close the page once the link is ready.
 - They are **kept only until the timer ends** (10 minutes to 7 days) or someone types 5 wrong PINs, then deleted.
 - Up to 100 MB per file and 250 MB per share.
@@ -121,7 +121,7 @@ export function HelpButton() {
     <>
       {!open && (
         <motion.button ref={button} type="button" layoutId="mode-help" transition={MORPH} className="nav-help" style={{ borderRadius: 20 }}
-          aria-label="Help: Peer-to-peer or Upload?" title="Peer-to-peer or Upload?" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          aria-label="Help: Peer-to-peer or Third Party?" title="Peer-to-peer or Third Party?" aria-haspopup="dialog" onClick={() => setOpen(true)}>
           <motion.span layoutId="mode-help-icon" transition={MORPH} style={{ display: "grid" }}><HelpCircle size={19} /></motion.span>
         </motion.button>
       )}

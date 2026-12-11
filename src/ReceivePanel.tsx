@@ -40,7 +40,7 @@ function Problem({ status, onRetry }: { status: GuestStatus; onRetry: () => void
   const text =
     status.phase === "missing" ? "No share with this code is open right now. Check the code, or ask the sender to start sharing again."
     : status.phase === "noanswer" ? "The sender didn't answer. Their EaseShare page has to stay open while you receive."
-    : status.phase === "unreachable" ? "Couldn't connect directly. Some office, school and mobile networks block direct connections between devices. Try another network, for example both on the same Wi-Fi, or ask the sender to use Upload."
+    : status.phase === "unreachable" ? "Couldn't connect directly. Some office, school and mobile networks block direct connections between devices. Try another network, for example both on the same Wi-Fi, or ask the sender to use Third Party."
     : status.phase === "busy" ? "The sender is already sharing with many people. Try again in a moment."
     : status.phase === "error" ? status.message || "Something went wrong."
     : status.phase === "ended" ? ENDED[status.reason] ?? "The share was closed."
@@ -249,7 +249,7 @@ export function ReceivePanel({ initialCode, onKind }: { initialCode: string; onK
       <button className="btn btn-primary btn-block" disabled={!locked || pin.length !== 4 || busy} onClick={() => submit()}>
         {busy ? <><LoaderCircle size={17} className="spin" />Unlocking…</> : <>Unlock files<ArrowRight size={17} /></>}
       </button>
-      {view.kind === "drop" && <p className="mode-note"><CloudUpload size={13} style={{ verticalAlign: -2 }} /> Upload share: the files wait on EaseShare's server until the timer ends.</p>}
+      {view.kind === "drop" && <p className="mode-note"><CloudUpload size={13} style={{ verticalAlign: -2 }} /> Third Party share: the files wait on EaseShare's server until the timer ends.</p>}
     </div>
   );
 }
