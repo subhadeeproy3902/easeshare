@@ -447,8 +447,8 @@ h1 em {
   position: relative;
   display: flex;
   gap: 4px;
-  height: 50px;
-  margin: 16px 14px 0;
+  height: 52px;
+  margin: 14px 14px 0;
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 16px;
@@ -474,27 +474,17 @@ h1 em {
   transition: color 0.2s;
 }
 .tab:hover { color: var(--text-2); }
+.tab[aria-selected="true"] { color: var(--text); }
+.tab[aria-selected="true"] > svg { color: var(--accent-text); }
 .tab:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.tab[aria-selected="true"] { color: #111; }
-.tab[aria-selected="true"] > svg { color: #1d4ed8; }
 .tab-pill {
   position: absolute;
   inset: -1px;
   z-index: -1;
   border-radius: inherit;
-  border: 1px solid #d4d4d4;
-  background: linear-gradient(180deg, #fafafa, #e5e5e5);
-  box-shadow: inset 0 -1px 0 #c4c4c4, 0 4px 14px -4px rgb(0 0 0 / 0.7);
-}
-.tab-pill::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -6px;
-  width: 90%;
-  height: 1px;
-  translate: -50% 0;
-  background: linear-gradient(90deg, transparent, #a3a3a3, transparent);
+  border: 1px solid rgb(255 255 255 / 0.07);
+  background: linear-gradient(180deg, #1e1e1e, #121212);
+  box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.05), 0 2px 8px -2px rgb(0 0 0 / 0.7);
 }
 @media (max-width: 480px) {
   .tabs { margin: 10px 8px 0; height: 48px; }
@@ -1547,14 +1537,11 @@ footer {
 /* Peer-to-peer | Upload on top of the card, after interior.dev's Tabs: folder tabs on a hairline,
    a tinted block slides to the selected one */
 .folder-tabs {
-  position: relative;
   display: flex;
-  gap: 2px;
+  gap: 4px;
   margin: -6px -6px 0;
-  padding: 8px 8px 0;
-  border-radius: 23px 23px 0 0;
-  background: rgb(0 0 0 / 0.38);
-  box-shadow: inset 0 -1px 0 var(--line);
+  padding: 6px 6px 0;
+  border-bottom: 1px solid var(--line);
 }
 .folder-tab {
   position: relative;
@@ -1565,10 +1552,10 @@ footer {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  height: 56px;
+  height: 58px;
   padding: 0 12px;
   border: 0;
-  border-radius: 16px 16px 0 0;
+  border-radius: 18px 18px 0 0;
   background: none;
   font: inherit;
   color: var(--text-3);
@@ -1576,15 +1563,7 @@ footer {
   outline: none;
   transition: color 0.15s;
 }
-.folder-tab:not([aria-selected="true"]):hover { color: var(--text-2); }
-.folder-tab:not([aria-selected="true"]):hover::before {
-  content: "";
-  position: absolute;
-  inset: 6px 4px;
-  z-index: -1;
-  border-radius: 10px;
-  background: rgb(255 255 255 / 0.04);
-}
+.folder-tab:hover { color: var(--text); }
 .folder-tab[aria-selected="true"] { color: var(--text); }
 .folder-tab[aria-selected="true"] > svg { color: var(--accent-text); }
 .folder-tab:focus-visible::after {
@@ -1594,32 +1573,27 @@ footer {
   border-radius: inherit;
   box-shadow: inset 0 0 0 1px #2e8bff;
 }
-/* the chosen tab: same surface as the card, with sides and top but no bottom, so it opens into the card */
 .folder-tab-bg {
   position: absolute;
-  inset: 0 0 -1px;
+  inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: #161616;
-  border: 1px solid var(--line);
-  border-bottom: 0;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.04));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08);
 }
-.folder-tab-bg::before {
+.folder-tab-bg::after {
   content: "";
   position: absolute;
-  top: -1px;
-  left: 22%;
-  right: 22%;
-  height: 2px;
-  border-radius: 0 0 2px 2px;
-  background: var(--primary);
-  box-shadow: 0 0 12px 1px rgb(59 123 255 / 0.65);
+  left: 18%;
+  right: 18%;
+  bottom: -1px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent-text), transparent);
 }
 .folder-tab-text { display: grid; text-align: left; line-height: 1.25; min-width: 0; }
 .folder-tab-text b { font-size: 14.5px; font-weight: 500; white-space: nowrap; }
 .folder-tab-text small { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 420px) {
-  .folder-tabs { padding: 6px 6px 0; }
   .folder-tab { height: 52px; gap: 7px; padding: 0 8px; }
   .folder-tab-text b { font-size: 13.5px; }
   .folder-tab-text small { font-size: 11px; }
