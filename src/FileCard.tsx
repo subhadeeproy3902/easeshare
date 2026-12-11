@@ -3,11 +3,22 @@ import { AnimatePresence, motion } from "motion/react";
 import { Check, ChevronDown, CircleAlert, Download, File as FileIcon, FileArchive, FileImage, FilePlay, FileText, LoaderCircle } from "lucide-react";
 import exifr from "exifr";
 import { formatFileSize } from "./components/arc/file-dropzone/file-dropzone";
-import { cachedPreview, fetchFile, loadBlob, loadPreview, saveBlob, type RemoteFile } from "./api";
+import { saveBlob } from "./api";
+import type { FileSource, ShareFile } from "./source";
+
+/** Over this size, Chromium browsers write the file straight to disk instead of holding it in memory. */
+export const STREAM_OVER = 256 * 1024 * 1024;
+const KEEP_MAX = 64 * 1024 * 1024;
+type SaveWindow = Window & { showSaveFilePicker?: (o: { suggestedName: string }) => Promise<FileSystemFileHandle> };
+export const canStream = () => typeof (window as SaveWindow).showSaveFilePicker === "function";
+export async function pickSaveFile(name: string) {
+  try { return await (window as SaveWindow).showSaveFilePicker!({ suggestedName: name }); }
+  catch (err) { if ((err as Error).name === "AbortError") return null; throw err; }
+}
 
 const PREVIEW = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp"]);
 const PREVIEW_MAX = 30 * 1024 * 1024;
-export const isPreviewable = (f: RemoteFile) => PREVIEW.has(f.type) && f.size <= PREVIEW_MAX;
+export const isPreviewable = (f: ShareFile) => PREVIEW.has(f.type) && f.size <= PREVIEW_MAX;
 export const ext = (name: string) => (name.includes(".") ? name.split(".").pop()!.toUpperCase() : "FILE");
 
 export function Icon({ type, name, size = 19 }: { type: string; name: string; size?: number }) {
@@ -29,37 +40,50 @@ const shutter = (t: number) => (t >= 1 ? `${t}s` : `1/${Math.round(1 / t)}s`);
 
 /** `morphId` is set when the card opens out of the carousel: the picture morphs from the carousel card
  *  (shared layoutId) and the rest fades in once the surface has taken its new shape. */
-export function FileCard({ file, code, token, morphId }: { file: RemoteFile; code: string; token: string; morphId?: string }) {
+export function FileCard({ file, source, morphId }: { file: ShareFile; source: FileSource; morphId?: string }) {
   const image = isPreviewable(file);
   const blob = useRef<Blob | null>(null);
-  const [preview, setPreview] = useState(() => (image && cachedPreview(code, file)) || "");
+  const [full, setFull] = useState(() => (image && source.cachedPreview(file)) || "");
+  const preview = full || (image ? file.thumb ?? "" : "");
   const [cached] = useState(() => !!preview);
+  const [loadPct, setLoadPct] = useState(-1);
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
   const [exif, setExif] = useState<Exif | null>(null);
   const [showMeta, setShowMeta] = useState(true);
   const [state, setState] = useState<{ phase: "idle" | "loading" | "done" | "error"; pct?: number; msg?: string }>({ phase: "idle" });
 
-  // Images are fetched once: the same bytes feed the preview, the metadata and the download.
+  // Pictures come over once: the same bytes feed the preview, the metadata and the download.
+  // Until they arrive, the sender's small thumbnail stands in.
   useEffect(() => {
     if (!image) return;
     let live = true;
-    loadPreview(code, file, token).then(url => { if (live) setPreview(url); }, () => {});
-    loadBlob(code, file, token).then(b => {
+    source.preview(file).then(url => { if (live) setFull(url); }, () => {});
+    source.load(file, pct => live && setLoadPct(pct)).then(b => {
       if (!live) return;
       blob.current = b;
       exifr.parse(b, { tiff: true, exif: true, gps: true }).then((d: Exif | undefined) => live && setExif(d ?? {}), () => live && setExif({}));
     }, () => live && setExif({}));
     return () => { live = false; };
-  }, [image, code, file, token]);
+  }, [image, source, file.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function download() {
     if (state.phase === "loading") return;
+    const progress = (pct: number) => setState({ phase: "loading", pct });
     try {
-      if (!blob.current) {
-        setState({ phase: "loading", pct: 0 });
-        blob.current = await fetchFile(code, file, token, pct => setState({ phase: "loading", pct }));
+      if (!blob.current && file.size > STREAM_OVER && source.save && canStream()) {
+        const handle = await pickSaveFile(file.name);
+        if (!handle) return;
+        progress(0);
+        await source.save!(file, await handle.createWritable(), progress);
+      } else {
+        if (!blob.current) {
+          progress(0);
+          blob.current = await (image ? source.load(file, progress) : source.fetch(file, progress));
+        }
+        saveBlob(blob.current, file.name);
+        // Big files aren't kept in memory once they are saved (a second save transfers them again).
+        if (!image && file.size > KEEP_MAX) blob.current = null;
       }
-      saveBlob(blob.current, file.name);
       setState({ phase: "done" });
       setTimeout(() => setState({ phase: "idle" }), 1800);
     } catch (err) {
@@ -100,9 +124,10 @@ export function FileCard({ file, code, token, morphId }: { file: RemoteFile; cod
       {image && (
         <motion.div className="file-preview" layoutId={morphId ? `${morphId}-media` : undefined} style={{ borderRadius: 20 }}>
           {preview ? (
-            <motion.img src={preview} alt={file.name} initial={{ opacity: cached ? 1 : 0 }} animate={{ opacity: cached || dims ? 1 : 0 }} transition={{ duration: 0.3 }}
-              onLoad={e => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} />
-          ) : <span className="loading"><LoaderCircle size={15} className="spin" />Loading preview</span>}
+            <motion.img src={preview} alt={file.name} className={full ? undefined : "thumb"} initial={{ opacity: cached ? 1 : 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}
+              onLoad={e => { if (full) setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight }); }} />
+          ) : <span className="loading"><LoaderCircle size={15} className="spin" />Loading preview{loadPct > 0 ? ` ${loadPct}%` : ""}</span>}
+          {preview && !full && loadPct >= 0 && loadPct < 100 && <span className="preview-pct">{loadPct}%</span>}
         </motion.div>
       )}
       {!image && morphId && (

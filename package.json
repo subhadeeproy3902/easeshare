@@ -2,7 +2,7 @@
   "name": "easeshare",
   "version": "1.0.0",
   "private": true,
-  "description": "Temporary, PIN-protected file sharing with self-destructing links",
+  "description": "PIN-protected file sharing: peer-to-peer over WebRTC, or an upload link that deletes itself",
   "license": "MIT",
   "author": "Subhadeep Roy",
   "repository": {
@@ -12,12 +12,12 @@
   "keywords": [
     "file-sharing",
     "file-transfer",
-    "temporary",
-    "self-destructing",
+    "p2p",
+    "peer-to-peer",
+    "webrtc",
     "pin",
     "react",
-    "vite",
-    "nodejs"
+    "vite"
   ],
   "type": "module",
   "engines": {
