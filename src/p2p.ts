@@ -2,6 +2,7 @@
 // over a WebRTC data channel (DTLS-encrypted end to end). EaseShare's own mailbox (/api) carries
 // only the encrypted handshake; Cloudflare's public STUN server only tells each browser its public
 // address. There is no relay: if two networks can't reach each other directly, the transfer can't start.
+import type { FileSource, ShareFile } from "./source";
 import { cipherFor, closeRoom, closeRoomBeacon, openRoom, peekRoom, peerId, postMessage, readMessages, type Cipher, type Room } from "./api";
 
 export const RTC: RTCConfiguration = { iceServers: [{ urls: "stun:stun.cloudflare.com:3478" }] };
@@ -14,16 +15,17 @@ const SPILL = 16 * 1024 * 1024; // receiver folds chunks into a Blob every 16 MB
 export const MAX_TRIES = 5;
 const MAX_RECEIVERS = 12;
 
-export type PeerFile = { id: string; i: number; name: string; size: number; type: string; thumb?: string };
+export type PeerFile = ShareFile & { i: number };
+const indexOf = (file: ShareFile) => Number(file.id);
 export type ByeReason = "stopped" | "expired" | "pin";
 type Wire = { i: number; name: string; size: number; type: string };
 type Msg =
   | { t: "hello"; role: "sender" | "receiver" }
-  | { t: "info"; count: number; size: number; expiresAt: number; left: number }
+  | { t: "info"; count: number; size: number; left: number }
   | { t: "pin"; pin: string }
   | { t: "denied"; left: number }
   | { t: "bye"; reason: ByeReason }
-  | { t: "manifest"; files: Wire[]; expiresAt: number }
+  | { t: "manifest"; files: Wire[] }
   | { t: "thumb"; i: number; data: string }
   | { t: "get"; i: number }
   | { t: "start"; i: number; size: number }
@@ -114,7 +116,6 @@ export type HostEvents = {
 
 export class Host {
   readonly code: string;
-  readonly expiresAt: number;
   readonly files: File[];
   private readonly pin: string;
   private readonly room: Room;
@@ -126,19 +127,18 @@ export class Host {
   private count = 0;
   private lastSignal = 0;
   private notifyTimer = 0;
-  private expiry = 0;
   ended = false;
 
-  static async start(files: File[], pin: string, minutes: number) {
-    const room = await openRoom(minutes);
+  /** No timer: the share lives while this page is open (the server drops a room whose page went quiet). */
+  static async start(files: File[], pin: string) {
+    const room = await openRoom();
     return new Host(room, await cipherFor(room.code), files, pin);
   }
 
   private constructor(room: Room, cipher: Cipher, files: File[], pin: string) {
     this.room = room; this.cipher = cipher; this.files = files; this.pin = pin;
-    this.code = room.code; this.expiresAt = room.expiresAt;
+    this.code = room.code;
     this.thumbs = thumbnails(files);
-    this.expiry = window.setTimeout(() => this.stop("expired"), Math.max(0, room.expiresAt - Date.now()));
     void this.listen();
   }
 
@@ -195,9 +195,9 @@ export class Host {
     peer.send({ t: "denied", left: MAX_TRIES - this.tries });
   }
 
-  info(): Msg { return { t: "info", count: this.files.length, size: this.totalSize, expiresAt: this.expiresAt, left: this.triesLeft }; }
+  info(): Msg { return { t: "info", count: this.files.length, size: this.totalSize, left: this.triesLeft }; }
   manifest(): Msg {
-    return { t: "manifest", expiresAt: this.expiresAt, files: this.files.map((f, i) => ({ i, name: f.name, size: f.size, type: f.type || "application/octet-stream" })) };
+    return { t: "manifest", files: this.files.map((f, i) => ({ i, name: f.name, size: f.size, type: f.type || "application/octet-stream" })) };
   }
 
   /** Progress updates are batched to about 6 a second. */
@@ -212,7 +212,6 @@ export class Host {
   stop(reason: ByeReason = "stopped") {
     if (this.ended) return;
     this.ended = true;
-    clearTimeout(this.expiry);
     for (const p of this.peers.values()) p.send({ t: "bye", reason });
     setTimeout(() => this.peers.forEach(p => p.close()), 400); // let the goodbyes leave first
     void closeRoom(this.room);
@@ -340,7 +339,7 @@ class HostPeer {
 
 // ---- receiver -------------------------------------------------------------------------------
 
-export type ShareInfo = { count: number; size: number; expiresAt: number; left: number };
+export type ShareInfo = { count: number; size: number; left: number };
 export type GuestStatus =
   | { phase: "looking" }
   | { phase: "missing" }
@@ -350,7 +349,7 @@ export type GuestStatus =
   | { phase: "busy" }
   | { phase: "error"; message: string }
   | { phase: "locked"; info: ShareInfo }
-  | { phase: "open"; files: PeerFile[]; expiresAt: number }
+  | { phase: "open"; files: PeerFile[] }
   | { phase: "ended"; reason: ByeReason | "offline"; files?: PeerFile[] };
 
 type Load = {
@@ -365,7 +364,7 @@ type Load = {
 /** Files are safe to name on disk: no folders, no control characters. */
 export const safeName = (name: string) => (String(name || "file").replace(/[/\\\x00-\x1f\x7f]/g, "_").trim() || "file").slice(0, 200);
 
-export class Guest {
+export class Guest implements FileSource {
   status: GuestStatus = { phase: "looking" };
   private pc?: RTCPeerConnection;
   private dc?: RTCDataChannel;
@@ -451,7 +450,7 @@ export class Guest {
     switch (m.t) {
       case "info":
         if (this.status.phase === "connecting" || this.status.phase === "locked")
-          this.set({ phase: "locked", info: { count: Number(m.count) || 0, size: Number(m.size) || 0, expiresAt: Number(m.expiresAt) || 0, left: Number(m.left) || 0 } });
+          this.set({ phase: "locked", info: { count: Number(m.count) || 0, size: Number(m.size) || 0, left: Number(m.left) || 0 } });
         break;
       case "denied": {
         const left = Number(m.left) || 0;
@@ -465,7 +464,7 @@ export class Guest {
         this.files = m.files
           .filter(f => f && isInt(f.i, 10_000) && Number.isFinite(f.size) && f.size >= 0)
           .map(f => ({ id: String(f.i), i: f.i, name: safeName(f.name), size: f.size, type: typeof f.type === "string" ? f.type : "application/octet-stream" }));
-        this.set({ phase: "open", files: this.files, expiresAt: Number(m.expiresAt) || 0 });
+        this.set({ phase: "open", files: this.files });
         this.pinWait?.resolve();
         this.pinWait = undefined;
         break;
@@ -528,50 +527,50 @@ export class Guest {
     });
   }
 
-  private request(file: PeerFile, writable?: FileSystemWritableFileStream): Load {
+  private request(file: ShareFile, writable?: FileSystemWritableFileStream): Load {
     let resolve!: Load["resolve"], reject!: Load["reject"];
     const promise = new Promise<Blob | null>((res, rej) => { resolve = res; reject = rej; });
     promise.catch(() => {});
-    const l: Load = { i: file.i, type: file.type, started: false, size: file.size, got: 0, pct: -1, parts: [], pend: [], pendBytes: 0, writable, writes: Promise.resolve(), listeners: new Set(), resolve, reject, promise };
+    const l: Load = { i: indexOf(file), type: file.type, started: false, size: file.size, got: 0, pct: -1, parts: [], pend: [], pendBytes: 0, writable, writes: Promise.resolve(), listeners: new Set(), resolve, reject, promise };
     if (this.dc?.readyState !== "open") { reject(new Error("The sender is offline.")); return l; }
     this.loads.push(l);
-    send(this.dc, { t: "get", i: file.i });
+    send(this.dc, { t: "get", i: indexOf(file) });
     return l;
   }
 
   /** Downloads a file into memory (not cached). */
-  fetch(file: PeerFile, onProgress?: (pct: number) => void) {
+  fetch(file: ShareFile, onProgress?: (pct: number) => void) {
     const l = this.request(file);
     if (onProgress) l.listeners.add(onProgress);
     return l.promise as Promise<Blob>;
   }
 
   /** Streams a file straight to disk (File System Access API, Chromium). */
-  save(file: PeerFile, writable: FileSystemWritableFileStream, onProgress?: (pct: number) => void) {
+  save(file: ShareFile, writable: FileSystemWritableFileStream, onProgress?: (pct: number) => void) {
     const l = this.request(file, writable);
     if (onProgress) l.listeners.add(onProgress);
     return l.promise.then(() => undefined);
   }
 
   /** One transfer per file for previews, metadata and Download together. */
-  load(file: PeerFile, onProgress?: (pct: number) => void) {
-    let c = this.cache.get(file.i);
+  load(file: ShareFile, onProgress?: (pct: number) => void) {
+    let c = this.cache.get(indexOf(file));
     if (!c) {
       const l = this.request(file);
       const entry: { promise: Promise<Blob>; load?: Load } = { promise: l.promise as Promise<Blob>, load: l };
       c = entry;
-      this.cache.set(file.i, entry);
-      l.promise.then(() => { entry.load = undefined; }, () => this.cache.delete(file.i));
+      this.cache.set(indexOf(file), entry);
+      l.promise.then(() => { entry.load = undefined; }, () => this.cache.delete(indexOf(file)));
     }
     if (onProgress && c.load) c.load.listeners.add(onProgress);
     return c.promise;
   }
-  cached(file: PeerFile) { return this.cache.get(file.i)?.promise; }
-  cachedPreview(file: PeerFile) { return this.urls.get(file.i); }
-  async preview(file: PeerFile) {
+  cached(file: ShareFile) { return this.cache.get(indexOf(file))?.promise; }
+  cachedPreview(file: ShareFile) { return this.urls.get(indexOf(file)); }
+  async preview(file: ShareFile) {
     const blob = await this.load(file);
-    let url = this.urls.get(file.i);
-    if (!url) { url = URL.createObjectURL(blob); this.urls.set(file.i, url); }
+    let url = this.urls.get(indexOf(file));
+    if (!url) { url = URL.createObjectURL(blob); this.urls.set(indexOf(file), url); }
     return url;
   }
 

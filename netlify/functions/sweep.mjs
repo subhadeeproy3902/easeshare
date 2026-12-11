@@ -1,14 +1,14 @@
-// Every 10 minutes: removes expired rooms and handshake messages nobody read.
-// It also empties the "easeshare" store that held uploaded files before EaseShare went peer-to-peer.
+// Every 10 minutes: deletes expired upload shares, peer-to-peer rooms whose sender went quiet,
+// and handshake messages nobody read. Expired uploads are also refused (and removed) on access.
 import { getStore } from "@netlify/blobs";
-import { createSignal } from "../../lib/signal.mjs";
+import { createEaseShare } from "../../lib/easeshare.mjs";
 
 export default async () => {
-  const removed = await createSignal(getStore({ name: "easeshare-signal", consistency: "strong" })).sweep();
-  const old = getStore({ name: "easeshare", consistency: "strong" });
-  const { blobs } = await old.list();
-  for (let i = 0; i < blobs.length; i += 20) await Promise.all(blobs.slice(i, i + 20).map(b => old.delete(b.key)));
-  console.log(`sweep: removed ${removed} signaling entries, ${blobs.length} old stored-file entries`);
+  const removed = await createEaseShare({
+    drops: getStore({ name: "easeshare", consistency: "strong" }),
+    rooms: getStore({ name: "easeshare-signal", consistency: "strong" }),
+  }).sweep();
+  console.log(`sweep: ${removed.uploads} upload share(s), ${removed.handshakes} handshake entries`);
 };
 
 export const config = { schedule: "*/10 * * * *" };

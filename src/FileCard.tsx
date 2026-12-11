@@ -4,7 +4,7 @@ import { Check, ChevronDown, CircleAlert, Download, File as FileIcon, FileArchiv
 import exifr from "exifr";
 import { formatFileSize } from "./components/arc/file-dropzone/file-dropzone";
 import { saveBlob } from "./api";
-import type { Guest, PeerFile } from "./p2p";
+import type { FileSource, ShareFile } from "./source";
 
 /** Over this size, Chromium browsers write the file straight to disk instead of holding it in memory. */
 export const STREAM_OVER = 256 * 1024 * 1024;
@@ -18,7 +18,7 @@ export async function pickSaveFile(name: string) {
 
 const PREVIEW = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp"]);
 const PREVIEW_MAX = 30 * 1024 * 1024;
-export const isPreviewable = (f: PeerFile) => PREVIEW.has(f.type) && f.size <= PREVIEW_MAX;
+export const isPreviewable = (f: ShareFile) => PREVIEW.has(f.type) && f.size <= PREVIEW_MAX;
 export const ext = (name: string) => (name.includes(".") ? name.split(".").pop()!.toUpperCase() : "FILE");
 
 export function Icon({ type, name, size = 19 }: { type: string; name: string; size?: number }) {
@@ -40,10 +40,10 @@ const shutter = (t: number) => (t >= 1 ? `${t}s` : `1/${Math.round(1 / t)}s`);
 
 /** `morphId` is set when the card opens out of the carousel: the picture morphs from the carousel card
  *  (shared layoutId) and the rest fades in once the surface has taken its new shape. */
-export function FileCard({ file, guest, morphId }: { file: PeerFile; guest: Guest; morphId?: string }) {
+export function FileCard({ file, source, morphId }: { file: ShareFile; source: FileSource; morphId?: string }) {
   const image = isPreviewable(file);
   const blob = useRef<Blob | null>(null);
-  const [full, setFull] = useState(() => (image && guest.cachedPreview(file)) || "");
+  const [full, setFull] = useState(() => (image && source.cachedPreview(file)) || "");
   const preview = full || (image ? file.thumb ?? "" : "");
   const [cached] = useState(() => !!preview);
   const [loadPct, setLoadPct] = useState(-1);
@@ -57,28 +57,28 @@ export function FileCard({ file, guest, morphId }: { file: PeerFile; guest: Gues
   useEffect(() => {
     if (!image) return;
     let live = true;
-    guest.preview(file).then(url => { if (live) setFull(url); }, () => {});
-    guest.load(file, pct => live && setLoadPct(pct)).then(b => {
+    source.preview(file).then(url => { if (live) setFull(url); }, () => {});
+    source.load(file, pct => live && setLoadPct(pct)).then(b => {
       if (!live) return;
       blob.current = b;
       exifr.parse(b, { tiff: true, exif: true, gps: true }).then((d: Exif | undefined) => live && setExif(d ?? {}), () => live && setExif({}));
     }, () => live && setExif({}));
     return () => { live = false; };
-  }, [image, guest, file.i]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [image, source, file.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function download() {
     if (state.phase === "loading") return;
     const progress = (pct: number) => setState({ phase: "loading", pct });
     try {
-      if (!blob.current && file.size > STREAM_OVER && canStream()) {
+      if (!blob.current && file.size > STREAM_OVER && source.save && canStream()) {
         const handle = await pickSaveFile(file.name);
         if (!handle) return;
         progress(0);
-        await guest.save(file, await handle.createWritable(), progress);
+        await source.save!(file, await handle.createWritable(), progress);
       } else {
         if (!blob.current) {
           progress(0);
-          blob.current = await (image ? guest.load(file, progress) : guest.fetch(file, progress));
+          blob.current = await (image ? source.load(file, progress) : source.fetch(file, progress));
         }
         saveBlob(blob.current, file.name);
         // Big files aren't kept in memory once they are saved (a second save transfers them again).

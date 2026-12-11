@@ -2,7 +2,7 @@
 // (a Netlify Function), and every message is encrypted here first with a key made from the share
 // code, so the server stores ciphertext that is deleted as soon as the other side reads it.
 
-export type Room = { code: string; key: string; expiresAt: number };
+export type Room = { code: string; key: string };
 
 async function json<T>(res: Response): Promise<T> {
   const body = res.status === 204 ? {} : await res.json().catch(() => ({}));
@@ -12,8 +12,8 @@ async function json<T>(res: Response): Promise<T> {
 const postJson = (url: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(url, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
 
-export const openRoom = (minutes: number) => postJson("/api/rooms", { minutes }).then(r => json<Room>(r));
-export const peekRoom = (code: string) => fetch(`/api/rooms/${code}`, { cache: "no-store" }).then(r => json<{ online: boolean; expiresAt: number }>(r));
+export const openRoom = () => postJson("/api/rooms", {}).then(r => json<Room>(r));
+export const peekRoom = (code: string) => fetch(`/api/rooms/${code}`, { cache: "no-store" }).then(r => json<{ online: boolean }>(r));
 export const closeRoom = (room: Room) => fetch(`/api/rooms/${room.code}`, { method: "DELETE", headers: { "x-room-key": room.key } }).catch(() => {});
 /** For a closing tab: a beacon still goes out when fetch would be cancelled. */
 export const closeRoomBeacon = (room: Room) =>

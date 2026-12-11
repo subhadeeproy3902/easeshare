@@ -7,12 +7,12 @@ import {
   ArrowUpFromLine,
   Clock3,
   KeyRound,
-  ShieldCheck,
   Infinity as InfinityIcon,
 } from "lucide-react";
 import QRCode from "qrcode";
 import { SendPanel } from "./SendPanel";
 import { ReceivePanel } from "./ReceivePanel";
+import { HelpButton, ModeTabs, saveMode, savedMode, type SendMode } from "./ModeTabs";
 import { GithubIcon, Logo } from "./Logo";
 import { Spotlight as SpotlightNew } from "./components/aceternity/spotlight-new";
 
@@ -28,15 +28,15 @@ const initialCode =
 const STEPS = [
   {
     title: "Drop your files",
-    copy: "Photos, videos, documents, any size. Nothing is uploaded: they stay on your device.",
+    copy: "Peer-to-peer: any size, never uploaded. Upload: up to 100 MB a file, and you can close the page."
   },
   {
     title: "Lock it with a PIN",
-    copy: "Pick how long you'll share, from ten minutes to a day, and set four digits.",
+    copy: "Set four digits. Uploads also get a timer, from ten minutes to a week."
   },
   {
     title: "Share the link",
-    copy: "Send the link, tell them the PIN. Keep the page open while the files go straight to them.",
+    copy: "Send the link, tell them the PIN. Direct shares end when you close the page; uploads are deleted when time is up."
   },
 ];
 
@@ -303,6 +303,14 @@ function Ring() {
 }
 export default function App() {
   const [mode, setMode] = useState<Mode>(initialCode ? "receive" : "send");
+  const [sendMode, setSendMode] = useState<SendMode>(savedMode);
+  const [found, setFound] = useState<SendMode | null>(null);
+  const shownMode = mode === "receive" && found ? found : sendMode;
+  const pickMode = (m: SendMode) => {
+    setSendMode(m);
+    saveMode(m);
+    if (mode === "receive") switchTo("send");
+  };
   const [step, setStep] = useState(-1);
   const [scrolled, setScrolled] = useState(false);
   const toolRef = useRef<HTMLDivElement>(null);
@@ -347,12 +355,10 @@ export default function App() {
             EaseShare
           </a>
           <nav className="nav-links">
-            <a className="nav-link hide-sm" href="#features">
-              Features
-            </a>
             <a className="nav-link hide-sm" href="#how">
               How it works
             </a>
+            <HelpButton />
             <a
               className="nav-link solid"
               href={REPO}
@@ -377,15 +383,15 @@ export default function App() {
             >
               <div className="eyebrow">
                 <span>
-                  <b>New</b>Peer-to-peer, PIN-protected file sharing
+                  <b>New</b>Peer-to-peer or upload, always PIN-protected
                 </span>
               </div>
               <h1>
-                Share files that <em>never</em> touch a server.
+                Send files <em>directly</em>, or let them expire.
               </h1>
               <p className="lede">
-                Drop your files, set a PIN, send the link. They travel straight
-                from your browser to theirs, encrypted. No uploads, no account.
+                Send straight from your browser to theirs, or upload a
+                PIN-locked link that deletes itself. No account needed.
               </p>
               <div className="trust">
                 <span>
@@ -394,15 +400,15 @@ export default function App() {
                 </span>
                 <span>
                   <ArrowLeftRight size={15} />
-                  Browser to browser
+                  Peer-to-peer or upload
                 </span>
                 <span>
                   <InfinityIcon size={15} />
-                  No size limit
+                  No size limit on P2P
                 </span>
                 <span>
-                  <ShieldCheck size={15} />
-                  Encrypted end to end
+                  <Clock3 size={15} />
+                  Uploads auto-delete
                 </span>
               </div>
             </motion.div>
@@ -423,7 +429,8 @@ export default function App() {
                   toolRef.current?.style.setProperty("--rim", ".5")
                 }
               >
-                <div className="tabs" role="tablist">
+                <ModeTabs mode={shownMode} onChange={pickMode} />
+                <div className="tabs" role="tablist" aria-label="Send or receive">
                   {(["send", "receive"] as Mode[]).map((m) => (
                     <button
                       key={m}
@@ -460,7 +467,7 @@ export default function App() {
                     animate={{ opacity: mode === "send" ? 1 : 0 }}
                     transition={{ duration: 0.15, ease: "easeOut" }}
                   >
-                    <SendPanel onStep={onStep} />
+                    <SendPanel mode={sendMode} onStep={onStep} />
                   </motion.div>
                   <AnimatePresence initial={false}>
                     {mode === "receive" && (
@@ -471,7 +478,7 @@ export default function App() {
                         exit={{ opacity: 0, transition: { duration: 0 } }}
                         transition={{ duration: 0.15, ease: "easeOut" }}
                       >
-                        <ReceivePanel initialCode={initialCode} />
+                        <ReceivePanel initialCode={initialCode} onKind={setFound} />
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -548,8 +555,8 @@ export default function App() {
             EaseShare
           </a>
           <span>
-            Files go straight from your browser to theirs and are never
-            stored. No accounts, no tracking.
+            Direct shares never touch a server. Uploads are deleted at expiry
+            or after 5 wrong PINs. No accounts, no tracking.
           </span>
           <a href={REPO} target="_blank" rel="noreferrer">
             Open source · MIT

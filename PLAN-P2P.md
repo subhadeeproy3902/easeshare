@@ -111,7 +111,11 @@ Without a TURN relay those transfers fail, and the receiver is told to try anoth
 
 Still to do by hand: phone on the same Wi-Fi, phone on mobile data (real NAT), Chrome/Safari pairs, a >256 MB save on Chrome.
 
-## Old data
+## Two modes (2026-12-11)
 
-The scheduled sweep empties the old `easeshare` Blobs store (uploaded files from the previous version).
-Scheduled functions run only on the production deploy, so this happens once the branch is merged.
+Upload mode from `main` is back beside peer-to-peer, chosen with a tab bar in the Send panel (a "?" opens an explainer).
+`lib/easeshare.mjs` routes `/api/rooms*` to the mailbox (`lib/signal.mjs`, store `easeshare-signal`) and everything
+else to the upload API (`lib/core.mjs`, store `easeshare`). Codes are unique across both. The receiver page peeks both
+and picks the right flow, so links stay `/r/CODE`. Peer-to-peer has no timer any more: a room lives while the sender's
+page polls and closes 10 minutes after it goes quiet. The `easeshare` store is in use again, so the sweep no longer
+empties it.

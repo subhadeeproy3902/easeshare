@@ -2,7 +2,7 @@
   "name": "easeshare",
   "version": "1.0.0",
   "private": true,
-  "description": "Peer-to-peer, PIN-protected file sharing: files go straight from browser to browser over WebRTC",
+  "description": "PIN-protected file sharing: peer-to-peer over WebRTC, or an upload link that deletes itself",
   "license": "MIT",
   "author": "Subhadeep Roy",
   "repository": {
