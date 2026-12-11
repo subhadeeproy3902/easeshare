@@ -28,15 +28,15 @@ const initialCode =
 const STEPS = [
   {
     title: "Drop your files",
-    copy: "Peer-to-peer: any size, never uploaded. Upload: up to 100 MB a file, and you can close the page."
+    copy: "Peer-to-peer: any size, never uploaded. Third Party: up to 100 MB a file, and you can close the page."
   },
   {
     title: "Lock it with a PIN",
-    copy: "Set four digits. Uploads also get a timer, from ten minutes to a week."
+    copy: "Set four digits. Third Party shares also get a timer, from ten minutes to a week."
   },
   {
     title: "Share the link",
-    copy: "Send the link, tell them the PIN. Direct shares end when you close the page; uploads are deleted when time is up."
+    copy: "Send the link, tell them the PIN. Direct shares end when you close the page; Third Party shares are deleted when time is up."
   },
 ];
 
@@ -383,7 +383,7 @@ export default function App() {
             >
               <div className="eyebrow">
                 <span>
-                  <b>New</b>Peer-to-peer or upload, always PIN-protected
+                  <b>New</b>Peer-to-peer or Third Party, always PIN-protected
                 </span>
               </div>
               <h1>
@@ -400,7 +400,7 @@ export default function App() {
                 </span>
                 <span>
                   <ArrowLeftRight size={15} />
-                  Peer-to-peer or upload
+                  Peer-to-peer or Third Party
                 </span>
                 <span>
                   <InfinityIcon size={15} />
@@ -408,7 +408,7 @@ export default function App() {
                 </span>
                 <span>
                   <Clock3 size={15} />
-                  Uploads auto-delete
+                  Auto-deleting links
                 </span>
               </div>
             </motion.div>
@@ -555,7 +555,7 @@ export default function App() {
             EaseShare
           </a>
           <span>
-            Direct shares never touch a server. Uploads are deleted at expiry
+            Direct shares never touch a server. Third Party shares are deleted at expiry
             or after 5 wrong PINs. No accounts, no tracking.
           </span>
           <a href={REPO} target="_blank" rel="noreferrer">
