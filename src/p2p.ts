@@ -26,6 +26,7 @@ type Msg =
   | { t: "denied"; left: number }
   | { t: "bye"; reason: ByeReason }
   | { t: "manifest"; files: Wire[] }
+  | { t: "files"; files: Wire[] } // files added while sharing
   | { t: "thumb"; i: number; data: string }
   | { t: "get"; i: number }
   | { t: "start"; i: number; size: number }
@@ -122,7 +123,7 @@ export class Host {
   private readonly cipher: Cipher;
   private ev: HostEvents = { onReceivers() {}, onTries() {}, onEnd() {} };
   private readonly peers = new Map<string, HostPeer>();
-  readonly thumbs: Promise<(string | null)[]>;
+  thumbs: Promise<(string | null)[]>;
   private tries = 0;
   private count = 0;
   private lastSignal = 0;
@@ -146,6 +147,19 @@ export class Host {
   setEvents(ev: HostEvents) {
     this.ev = ev;
     ev.onTries(this.tries);
+    this.changed();
+  }
+
+  /** Adds files while sharing. Indices only ever grow, so receivers' lists stay valid. */
+  add(added: File[]) {
+    if (this.ended || !added.length) return;
+    const from = this.files.length;
+    this.files.push(...added);
+    const wire = added.map((f, k) => ({ i: from + k, name: f.name, size: f.size, type: f.type || "application/octet-stream" }));
+    for (const p of this.peers.values()) p.announce({ t: "files", files: wire });
+    const mine = thumbnails(added);
+    this.thumbs = Promise.all([this.thumbs, mine]).then(([a, b]) => [...a, ...b]);
+    void mine.then(list => { for (const p of this.peers.values()) list.forEach((data, k) => { if (data) p.announce({ t: "thumb", i: from + k, data }); }); });
     this.changed();
   }
 
@@ -271,6 +285,9 @@ class HostPeer {
   }
 
   send(msg: Msg) { send(this.dc, msg); }
+
+  /** Sends only to receivers who already unlocked the files. */
+  announce(msg: Msg) { if (this.unlocked) this.send(msg); }
 
   unlock() {
     this.unlocked = true;
@@ -468,8 +485,19 @@ export class Guest implements FileSource {
         this.pinWait?.resolve();
         this.pinWait = undefined;
         break;
+      case "files": {
+        if (!Array.isArray(m.files) || this.status.phase !== "open") return;
+        const have = new Set(this.files.map(f => f.i));
+        const more = m.files
+          .filter(f => f && isInt(f.i, 10_000) && !have.has(f.i) && Number.isFinite(f.size) && f.size >= 0)
+          .map(f => ({ id: String(f.i), i: f.i, name: safeName(f.name), size: f.size, type: typeof f.type === "string" ? f.type : "application/octet-stream" }));
+        if (!more.length) return;
+        this.files = [...this.files, ...more].sort((a, b) => a.i - b.i);
+        this.set({ phase: "open", files: this.files });
+        break;
+      }
       case "thumb": {
-        const f = this.files[m.i];
+        const f = this.files.find(x => x.i === m.i);
         if (!f || typeof m.data !== "string" || !m.data.startsWith("data:image/jpeg;base64,")) return;
         this.files = this.files.map(x => (x === f ? { ...f, thumb: m.data } : x));
         if (this.status.phase === "open") this.set({ ...this.status, files: this.files });

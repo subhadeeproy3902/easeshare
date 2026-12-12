@@ -131,7 +131,15 @@ function Sharing({ host, pin, onNew, onAgain }: { host: Host; pin: string; onNew
   const copy = (what: string, text: string) => {
     navigator.clipboard?.writeText(text).then(() => { setCopied(what); setTimeout(() => setCopied(""), 1500); });
   };
-  const count = host.files.length;
+  const [count, setCount] = useState(host.files.length);
+  const [first] = useState(host.files.length);
+  const [added] = useState(() => new Set<File>());
+  const addMore = (list: File[]) => {
+    const fresh = list.filter(f => !added.has(f));
+    fresh.forEach(f => added.add(f));
+    host.add(fresh);
+    setCount(host.files.length);
+  };
   const share = () => navigator.share?.({ title: "EaseShare", text: `I'm sharing ${count === 1 ? "a file" : `${count} files`} with you on EaseShare. I'll send you the PIN separately.`, url: link }).catch(() => {});
   const canShare = typeof navigator.share === "function";
 
@@ -195,6 +203,10 @@ function Sharing({ host, pin, onNew, onAgain }: { host: Host; pin: string; onNew
       <p className="hint warn"><Info size={14} /><span>Keep this page open until they're done. The files come from this browser, so closing it stops the share.</span></p>
 
       <p className="receivers-count" aria-live="polite"><Users size={15} />{receivers.length === 0 ? "No receivers yet" : `${receivers.length} ${receivers.length === 1 ? "receiver" : "receivers"} so far`}</p>
+
+      <div className="field-label"><b>Add more files</b><small>Receivers see them right away</small></div>
+      <FileDropzone onFilesChange={addMore} maxFiles={Math.max(1, MAX_FILES - first)}
+        label="Drop more files here" description="or click to browse, or paste" note="They appear for everyone who is connected" compactAt={2} />
 
       {LOCAL && (
         <p className="hint"><Info size={14} /><span>This link points to <code>{location.host}</code>, so it only opens on this computer. Use <a href="https://easeshare.netlify.app" style={{ color: "var(--accent-text)" }}>easeshare.netlify.app</a> to share with anyone.</span></p>
